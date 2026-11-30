@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import { pageScrolls, layoutPage, pageFrame, samePage, scrollRoom, visibleSlice, type PageOptions } from "../src/page";
+
+const options: PageOptions = {
+  pageWidth: 720,
+  padding: 24,
+  topSlack: 240,
+  emptyHeightPx: 160,
+  minHeightPx: 64,
+  activeMinHeightPx: 380,
+  extraBelowPx: 220,
+  maxHeightPx: 3000,
+};
+
+describe("pageFrame", () => {
+  it("gives an empty drawing the base page", () => {
+    expect(pageFrame(null, options)).toEqual({ x: 0, y: 0, width: 720 });
+  });
+
+  it("keeps a drawing made on the page exactly on it, so nothing moves between sessions", () => {
+    expect(pageFrame([300, 150, 500, 400], options)).toEqual({ x: 0, y: 0, width: 720 });
+    // A later stroke further left or higher does not shift the page.
+    expect(pageFrame([40, 30, 500, 400], options)).toEqual({ x: 0, y: 0, width: 720 });
+  });
+
+  it("drops the blank top of a page whose content starts far down", () => {
+    expect(pageFrame([100, 900, 500, 1200], options)).toEqual({ x: 0, y: 876, width: 720 });
+  });
+
+  it("puts a small drawing from elsewhere on a base-width page at its own position", () => {
+    expect(pageFrame([-108, -70, 300, 200], options)).toEqual({ x: -132, y: -94, width: 720 });
+  });
+
+  it("fits a wide drawing: the page is its content plus padding", () => {
+    expect(pageFrame([100, 200, 1300, 900], options)).toEqual({ x: 76, y: 176, width: 1248 });
+  });
+});
+
+describe("layoutPage", () => {
+  it("makes the page exactly as wide as the band", () => {
+    const layout = layoutPage({ content: [100, 200, 1300, 900], bandWidth: 624, options, active: false, previous: null });
+    expect(layout.zoom).toBeCloseTo(0.5);
+    expect(layout.page).toEqual({ x: 76, y: 176, width: 1248, height: 748 });
+    expect(layout.bandHeight).toBeCloseTo(374);
+    expect(layout.capped).toBe(false);
+  });
+
+  it("zooms in when the note is wider than the paper", () => {
+    const layout = layoutPage({ content: [10, 10, 200, 100], bandWidth: 1080, options, active: false, previous: null });
+    expect(layout.zoom).toBeCloseTo(1.5);
+  });
+
+  it("shows an empty drawing as a short blank band", () => {
+    const layout = layoutPage({ content: null, bandWidth: 720, options, active: false, previous: null });
+    expect(layout.page).toEqual({ x: 0, y: 0, width: 720, height: 160 });
+    expect(layout.bandHeight).toBe(160);
+  });
+
+  it("keeps blank paper below the content while editing", () => {
+    const layout = layoutPage({ content: [10, 10, 200, 500], bandWidth: 720, options, active: true, previous: null });
+    expect(layout.page.height).toBe(720); // content bottom 500 + 220 of blank paper
+  });
+
+  it("only grows while editing: the page never moves or shrinks under the pen", () => {
+    const previous = { x: 0, y: -60, width: 720, height: 1000 };
+    const erased = layoutPage({ content: [10, 10, 200, 100], bandWidth: 720, options, active: true, previous });
+    expect(erased.page).toEqual(previous);
+    const grown = layoutPage({ content: [10, 10, 200, 900], bandWidth: 720, options, active: true, previous });
+    expect(grown.page).toEqual({ x: 0, y: -60, width: 720, height: 1180 });
+  });
+
+  it("widens the page for content that left it while editing", () => {
+    const previous = { x: 0, y: 0, width: 720, height: 600 };
+    const layout = layoutPage({ content: [-50, 10, 900, 100], bandWidth: 720, options, active: true, previous });
+    expect(layout.page.x).toBe(-50);
+    expect(layout.page.width).toBe(950);
+    expect(layout.zoom).toBeCloseTo(720 / 950);
+  });
+
+  it("trims back to the content once editing ends", () => {
+    const layout = layoutPage({ content: [10, 10, 200, 500], bandWidth: 720, options, active: false, previous: null });
+    expect(layout.page).toEqual({ x: 0, y: 0, width: 720, height: 524 });
+  });
+
+  it("caps a long page and keeps it as wide as the band", () => {
+    const layout = layoutPage({ content: [10, 10, 200, 9000], bandWidth: 720, options, active: false, previous: null });
+    expect(layout.capped).toBe(true);
+    expect(layout.bandHeight).toBe(3000);
+    expect(layout.zoom).toBe(1);
+    expect(visibleSlice(layout, null)).toEqual([0, 0, 720, 3000]);
+    expect(visibleSlice(layout, 5000)).toEqual([0, 5000, 720, 8000]);
+    expect(visibleSlice(layout, 99999)).toEqual([0, 6024, 720, 9024]);
+  });
+});
+
+describe("wheel routing", () => {
+  const page = { x: 0, y: 0, width: 720, height: 2000 };
+  const fit = { scrollX: 0, scrollY: 0, zoom: 1, width: 720, height: 2000 };
+
+  it("gives the wheel to the note when the whole page is in view", () => {
+    expect(pageScrolls(fit, page, 0, 100)).toBe(false);
+    expect(pageScrolls(fit, page, 0, -100)).toBe(false);
+  });
+
+  it("gives it to the canvas while the page has more to show that way", () => {
+    const zoomed = { scrollX: -100, scrollY: -300, zoom: 2, width: 720, height: 600 };
+    expect(scrollRoom(zoomed, page, 0, 100).y).toBe(2800); // 1400 units of page below, at 2 px per unit
+    expect(pageScrolls(zoomed, page, 0, 100)).toBe(true);
+    expect(pageScrolls(zoomed, page, 0, -100)).toBe(true);
+    expect(pageScrolls(zoomed, page, 100, 0)).toBe(true);
+  });
+
+  it("hands over to the note at the end of the page", () => {
+    const atBottom = { scrollX: 0, scrollY: -1400, zoom: 1, width: 720, height: 600 };
+    expect(pageScrolls(atBottom, page, 0, 100)).toBe(false);
+    expect(pageScrolls(atBottom, page, 0, -100)).toBe(true);
+  });
+});
+
+describe("samePage", () => {
+  it("compares within a tolerance and treats null as different from a page", () => {
+    const a = { x: 0, y: 0, width: 720, height: 500 };
+    expect(samePage(a, { ...a, height: 500.005 })).toBe(true);
+    expect(samePage(a, { ...a, height: 501 })).toBe(false);
+    expect(samePage(a, null)).toBe(false);
+    expect(samePage(null, null)).toBe(true);
+  });
+});

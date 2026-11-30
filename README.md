@@ -1,0 +1,149 @@
+# Inline Excalidraw
+
+Draw on an Excalidraw embed right inside the note. An embed such as `![[Sketch.excalidraw]]` stops being a
+picture and becomes a sheet of paper in the note: as wide as the note, edited in place with Excalidraw's own
+tools, and growing downward as you write, like handwriting in Apple Notes.
+
+Requires the [Excalidraw plugin](https://github.com/zsviczian/obsidian-excalidraw-plugin). Built and tested
+with Excalidraw 2.29.3 on Obsidian 1.14.5: on macOS, and in Obsidian's phone and tablet emulation. It has not
+been verified on a real iPad or iPhone yet (see [Limits](#limits)).
+
+## What it does
+
+- **Fills the note.** The drawing is always as wide as the note. A drawing wider than the paper is fitted to
+  the note; a small one keeps its natural size.
+- **Draw in place.** Click or tap the drawing (or touch it with a pen) and Excalidraw's own toolbar appears
+  on it. Click or tap back into the text to finish: the drawing is saved and the toolbar goes away.
+- **A page, not an infinite canvas.** The left, right and top edges are fixed. You cannot scroll or zoom the
+  drawing out of its page, so the wheel and a finger keep scrolling the note.
+- **Grows downward.** While you draw, blank paper stays below your last stroke and the page lengthens as you
+  reach its end. When you finish, the page is trimmed back to what you drew.
+- **Magnify when needed.** Pinch on a trackpad, or hold Ctrl/Cmd and turn the wheel, to zoom into the page
+  with Excalidraw's own zoom. Zooming out stops at the full page.
+- **Pen first.** A pen stroke on a drawing that is not being edited is drawn straight away.
+
+Everything else is Excalidraw: its renderer, its tools, its file format, its saving, its settings and its
+commands. This plugin stores nothing in the drawing.
+
+## Using it
+
+| To | Do |
+|---|---|
+| Add a drawing to a note | Command **Insert a new drawing here**. It is created exactly as Excalidraw's "create new drawing and embed" does (same name, folder, template), without opening a tab |
+| Draw | Click or tap the drawing, or touch it with a pen |
+| Finish | Click or tap anywhere else in the note, or command **Finish drawing** |
+| Zoom into the page | Ctrl/Cmd + wheel, pinch on a trackpad, or pinch with two fingers, while drawing |
+| Use the full canvas | Command **Open the drawing in its own tab** |
+| Turn it off for a while | Command **Turn inline drawings on or off** |
+
+Per embed, in the note itself:
+
+| Embed | Shown as |
+|---|---|
+| `![[Sketch.excalidraw]]` | Inline drawing, as wide as the note |
+| `![[Sketch.excalidraw\|300]]` | Inline drawing, 300 px wide |
+| `![[Sketch.excalidraw\|static]]` | Excalidraw's own image, untouched |
+| `![[Sketch.excalidraw\|inline]]` | Inline drawing even when the setting is "only marked embeds" |
+| `![[Sketch.excalidraw#^frame=…]]` | Excalidraw's own image: a link to a part of a drawing stays a picture |
+
+## Settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Inline drawings | Every Excalidraw embed | Every embed, only embeds marked `inline`, or off |
+| Paper width | 720 | Width of the paper in Excalidraw units. Smaller makes strokes look larger |
+| Blank paper below | 220 px | Room kept below the last stroke while drawing |
+| Tallest drawing | 3000 px | A longer page scrolls inside its own area |
+
+## On iPad and iPhone
+
+A pen always draws. What a finger does while you edit is decided by Excalidraw's own pen mode, the button
+in its toolbar, so there is one switch for it and it is the one you already know:
+
+| Excalidraw's pen mode | One finger | Two fingers |
+|---|---|---|
+| On | Scrolls the note. Pans the page first when it is zoomed in, unless Excalidraw's single-finger panning is off | Pinch to zoom, inside the page |
+| Off | Draws | Pinch to zoom, inside the page |
+
+Excalidraw turns pen mode on by itself at the first pen stroke, and its setting "Pen mode" can turn it on
+for every drawing on mobile. On a phone without a pen, switch pen mode off in the toolbar to draw with a
+finger. A drawing that is not being edited never takes a finger: dragging over it scrolls the note and a
+tap starts editing.
+
+## Installation
+
+Not yet in the community plugin directory. Install the
+[Excalidraw plugin](https://github.com/zsviczian/obsidian-excalidraw-plugin) first, then this one with
+[BRAT](https://github.com/TfTHacker/obsidian42-brat) using `k-u-knt/obsidian-inline-excalidraw`, or manually:
+download `main.js`, `manifest.json` and `styles.css` from the latest release into
+`<vault>/.obsidian/plugins/inline-excalidraw/`, then enable **Inline Excalidraw** under Community plugins.
+Without a release at hand, build the three files yourself (see [Development](#development)).
+
+## Disclosures
+
+- No network access, no telemetry, no accounts. The plugin reads and writes nothing itself: drawings are
+  loaded and saved by the Excalidraw plugin, and the only file of its own is its settings (`data.json`).
+- It depends on the Excalidraw plugin and on parts of Obsidian and Excalidraw that are not public API
+  (listed under [How it works](#how-it-works)). When one of them is missing, embeds stay Excalidraw's images.
+
+## For scripts and other plugins
+
+```js
+const inline = app.plugins.plugins["inline-excalidraw"].api;
+inline.drawings();        // paths of the drawings shown inline
+inline.edit(path);        // start drawing in one of them
+inline.finish();          // stop, saving
+inline.active();          // path being edited, or null
+await inline.setMode("all" | "marked" | "off");
+```
+
+## How it works
+
+The Excalidraw plugin's own view is opened in a workspace leaf that lives inside the embed instead of in a
+tab. Three things are added around it:
+
+1. **The page** (`src/page.ts`, pure and unit-tested). From the bounds of what is drawn it computes the
+   rectangle of the canvas to show, the zoom at which that rectangle is as wide as the note, and the height
+   of the area in the note.
+2. **The lock** (`src/inline-drawing.ts`). Excalidraw's own viewport constraints (`setViewport` with a scroll
+   and zoom lock) hold the canvas on that page. The plugin only decides which page.
+3. **The input gate** (`src/input-gate.ts`). Before Excalidraw sees an event, it decides whether it belongs
+   to the canvas or to the note: the wheel scrolls the note, a pen draws, a click or tap starts editing, and
+   a finger follows Excalidraw's pen mode.
+
+`src/excalidraw.ts` is the only file that knows the Excalidraw plugin. Every part of it that is used is
+feature-detected: with an Excalidraw that lacks one, embeds simply stay Excalidraw's images.
+
+Three places reach beyond Obsidian's public API, all deliberately small:
+
+- The leaf is created in a `WorkspaceSplit` outside the workspace tree, the same technique Excalidraw uses
+  for the notes it embeds in a drawing.
+- `Workspace.getLeavesOfType("excalidraw")` also returns the inline views, so that Excalidraw keeps them
+  current as it does its tabs (reloading when the file changes elsewhere, applying a changed setting).
+- On a phone or tablet Obsidian shows only the tab group of the active view. A drawing being edited is the
+  active view and has no tab group, so `Workspace.updateMobileVisibleTabGroup` keeps its note's on screen.
+
+## Limits
+
+- **iPad and iPhone are not verified on real hardware.** The phone and tablet layouts, tap to edit, finger
+  scrolling, pinch to zoom and pen drawing were tested in Obsidian's mobile emulation on a Mac, with emulated
+  touch and pen input. Safari's own handling of touch and of the Apple Pencil was not.
+- A drawing shown twice at once (two embeds, or an embed and a tab) is two editors of one file. They follow
+  each other when one is saved, as two Excalidraw tabs do.
+- The top of the page cannot be extended upward from the note. Open the drawing in its own tab for that.
+- Excalidraw's toolbars are laid over the drawing. While editing, the page gets a strip of blank paper under
+  the top toolbar so nothing is hidden by it.
+
+## Development
+
+```bash
+npm install
+npm run build          # type-check and bundle to main.js
+npm test               # unit tests
+npm run lint           # Obsidian's lint rules
+npm run install-vault  # build and copy into the vault named in .vault-path
+```
+
+## License
+
+MIT

@@ -1,0 +1,111 @@
+/* Inline Excalidraw: an Excalidraw embed that is drawn on inside the note. */
+
+/* The embed fills the note. Once the inline drawing is ready, the image Excalidraw rendered is hidden;
+   until then, and if the drawing cannot be opened, the image stays. */
+.internal-embed.ix-embed {
+  position: relative;
+}
+
+.internal-embed.ix-embed.ix-ready {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+}
+
+.internal-embed.ix-embed.ix-ready > :not(.ix-band) {
+  display: none !important;
+}
+
+.internal-embed.ix-embed:not(.ix-ready) > .ix-band {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  width: 100%;
+  left: 0;
+}
+
+/* The band: the part of the note that shows the page. Its height follows the page. */
+.ix-band {
+  position: relative;
+  width: 100%;
+  max-width: var(--ix-band-width, 100%);
+  height: var(--ix-band-height, 160px);
+  overflow: hidden;
+  border-radius: var(--radius-m);
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  transition: outline-color 120ms ease;
+}
+
+.ix-band.is-active {
+  outline-color: var(--interactive-accent);
+}
+
+/* The Excalidraw view fills the band; its tab header has no place in a note. */
+.ix-band .workspace-split,
+.ix-band .workspace-leaf,
+.ix-band .workspace-leaf-content {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ix-band .workspace-split {
+  background: none;
+}
+
+.ix-band .view-header,
+.ix-band .workspace-leaf-resize-handle {
+  display: none;
+}
+
+.ix-band .view-content {
+  height: 100%;
+  padding: 0;
+}
+
+/* Not being edited: only the drawing shows, without Excalidraw's toolbars and menus. */
+.ix-band:not(.is-active) .excalidraw-container > :not(.excalidraw__canvas-wrapper, canvas, .SVGLayer, .excalidraw-textEditorContainer),
+.ix-band:not(.is-active) .excalidraw-toolsPanel-wrapper {
+  display: none !important;
+}
+
+.ix-band:not(.is-active) canvas {
+  cursor: default !important;
+}
+
+/* An empty drawing says how to start; Excalidraw's welcome screen would cover the paper it is drawn on. */
+.ix-band.is-empty:not(.is-active)::after {
+  content: "Click, or touch with a pen, to draw";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+  pointer-events: none;
+}
+
+.is-mobile .ix-band.is-empty:not(.is-active)::after {
+  content: "Tap, or touch with a pen, to draw";
+}
+
+.ix-band .welcome-screen-center,
+.ix-band .welcome-screen-decor {
+  display: none !important;
+}
+
+/* While editing, Excalidraw's toolbars stay on the part of the band that is on screen. The insets are how
+   much of the band lies above and below the visible part of the note; inline-drawing.ts keeps them current. */
+.ix-band.is-active .FixedSideContainer_side_top {
+  top: calc(var(--ix-inset-top, 0px) + 8px) !important;
+  bottom: calc(var(--ix-inset-bottom, 0px) + 8px) !important;
+}
+
+.ix-band.is-active .App-bottom-bar,
+.ix-band.is-active .layer-ui__wrapper__footer {
+  /* Not `transform`: Excalidraw centres its phone toolbar with one. */
+  translate: 0 calc(-1 * var(--ix-inset-bottom, 0px));
+}
