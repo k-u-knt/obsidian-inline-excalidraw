@@ -37,6 +37,7 @@ export class DrawingManager extends Component {
   private readonly drawings = new Map<HTMLElement, InlineDrawing>();
   private readonly observers = new Map<Document, MutationObserver>();
   private warned = false;
+  private lastContext: { el: HTMLElement; at: number } | null = null;
   private unloaded = false;
   private readonly requestScan = debounce(() => this.scan(), 80, false);
 
@@ -148,6 +149,7 @@ export class DrawingManager extends Component {
     observer.observe(doc.body, { childList: true, subtree: true });
     this.observers.set(doc, observer);
     this.registerDomEvent(doc, "pointerdown", (event) => this.onDocumentPointerDown(event), { capture: true });
+    this.registerDomEvent(doc, "contextmenu", (event) => this.onDocumentContextMenu(event), { capture: true });
     this.requestScan();
   }
 
@@ -165,10 +167,15 @@ export class DrawingManager extends Component {
     if (target.closest(WORKSPACE_SELECTOR)) active.deactivate();
   }
 
+  private onDocumentContextMenu(event: MouseEvent): void {
+    const target = event.target as Node | null;
+    const el = target?.instanceOf(Element) ? target.closest<HTMLElement>(EMBED_SELECTOR) : null;
+    this.lastContext = el && !el.closest(EXCLUDED_ANCESTORS) ? { el, at: Date.now() } : null;
+  }
+
   private scan(): void {
-    const mode = this.plugin.settings.mode;
     const host = this.plugin.host;
-    const available = mode !== "off" && !!host.plugin();
+    const available = this.plugin.settings.enabled && !!host.plugin();
 
     for (const [el, drawing] of [...this.drawings]) {
       const request = el.isConnected ? parseEmbed(el.getAttribute("src"), el.getAttribute("alt"), el.getAttribute("width")) : null;
@@ -196,13 +203,13 @@ export class DrawingManager extends Component {
     this.warnIfUnsupported();
   }
 
+  /** An embed is an inline drawing when it is marked so, and shows the whole drawing. */
   private wanted(request: EmbedRequest): boolean {
-    if (request.partial || request.marked === "static") return false;
-    return this.plugin.settings.mode === "all" || request.marked === "inline";
+    return request.inline && !request.partial;
   }
 
   /** The drawing an embed points to, and the leaf of the note that holds the embed. */
-  private resolve(el: HTMLElement, request: EmbedRequest): { file: TFile; leaf: WorkspaceLeaf | null } | null {
+  resolve(el: HTMLElement, request: EmbedRequest): { file: TFile; leaf: WorkspaceLeaf | null; sourcePath: string } | null {
     const { workspace, metadataCache } = this.plugin.app;
     let leaf: WorkspaceLeaf | null = null;
     workspace.iterateAllLeaves((candidate) => {
@@ -211,8 +218,15 @@ export class DrawingManager extends Component {
     const noteLeaf = leaf as WorkspaceLeaf | null;
     const view = noteLeaf?.view;
     const leafPath = view instanceof FileView ? (view.file?.path ?? "") : "";
-    const file = metadataCache.getFirstLinkpathDest(request.linkpath, this.sourcePath(el, leafPath));
-    return file ? { file, leaf: noteLeaf } : null;
+    const sourcePath = this.sourcePath(el, leafPath);
+    const file = metadataCache.getFirstLinkpathDest(request.linkpath, sourcePath);
+    return file ? { file, leaf: noteLeaf, sourcePath } : null;
+  }
+
+  /** The embed element of a drawing that was right-clicked a moment ago, for the menu that right-click opened. */
+  lastContextEmbed(): HTMLElement | null {
+    const context = this.lastContext;
+    return context && context.el.isConnected && Date.now() - context.at < 2000 ? context.el : null;
   }
 
   /**

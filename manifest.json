@@ -1,7 +1,7 @@
 {
 	"id": "inline-excalidraw",
 	"name": "Inline Excalidraw",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"minAppVersion": "1.8.7",
 	"description": "Draw on Excalidraw embeds right inside the note: as wide as the note, growing downward as you write. Requires the Excalidraw plugin.",
 	"author": "Kenta Ninomiya",

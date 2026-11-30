@@ -10,7 +10,7 @@ import { Component, ItemView, TFile, View, Workspace, WorkspaceLeaf, WorkspaceSp
 import { EXCALIDRAW_VIEW_TYPE, type AppState, type ExcalidrawApi, type ExcalidrawView, type SceneElement } from "./excalidraw";
 import { installInputGate, type GateHost } from "./input-gate";
 import type InlineExcalidrawPlugin from "./main";
-import { pageScrolls, layoutPage, samePage, visibleSlice, type Bounds, type Layout, type Page } from "./page";
+import { pageScrolls, layoutPage, samePage, visibleSlice, zoomedIn, type Bounds, type Layout, type Page } from "./page";
 import { pageOptions } from "./settings";
 
 type DetachedSplit = WorkspaceSplit & { containerEl: HTMLElement };
@@ -28,6 +28,11 @@ const TOOLBAR_GAP_PX = 8;
 const TOP_TOOLBAR_SELECTOR = '[data-viewport-ui="top"], .App-top-bar .App-toolbar-content';
 /** The toolbars are never squeezed into less of the band than this, however little of it is on screen. */
 const MIN_TOOLBAR_WINDOW_PX = 240;
+/**
+ * Classes Obsidian and Excalidraw put on the embed of a drawing because it shows an image. Themes and plugins
+ * act on a press of an image embed (enlarge it, zoom it, offer to resize it); an inline drawing is not one.
+ */
+const IMAGE_EMBED_CLASSES = ["media-embed", "image-embed"];
 /** A drawing that has been out of sight this long gives up its editor until it is seen again. */
 const SLEEP_AFTER_HIDDEN_MS = 15000;
 
@@ -56,6 +61,8 @@ export class InlineDrawing extends Component {
   private needsToolbarStrip = false;
   private splitEl: HTMLElement | null = null;
   private sleepTimer = 0;
+  /** The image classes taken off the embed while it shows the drawing itself. */
+  private imageClasses: string[] = [];
 
   constructor(
     private readonly plugin: InlineExcalidrawPlugin,
@@ -118,7 +125,7 @@ export class InlineDrawing extends Component {
   onunload(): void {
     this.disposed = true;
     if (this.syncFrame) this.bandEl.win.cancelAnimationFrame(this.syncFrame);
-    this.embedEl.removeClass("ix-embed", "ix-ready");
+    this.showImage();
     const { bandEl } = this;
     void this.closeView().finally(() => bandEl.remove());
   }
@@ -279,8 +286,23 @@ export class InlineDrawing extends Component {
     this.tameCanvasFocus();
     this.state = "ready";
     this.resetView = true;
-    this.embedEl.addClass("ix-ready");
+    this.showDrawing();
     this.requestSync();
+  }
+
+  /** The embed shows the drawing itself from now on, and is no image embed any more. */
+  private showDrawing(): void {
+    if (this.embedEl.hasClass("ix-ready")) return;
+    this.imageClasses = IMAGE_EMBED_CLASSES.filter((c) => this.embedEl.hasClass(c));
+    this.embedEl.removeClass(...this.imageClasses);
+    this.embedEl.addClass("ix-ready");
+  }
+
+  /** Gives the embed back to the Excalidraw plugin's image. */
+  private showImage(): void {
+    this.embedEl.removeClass("ix-embed", "ix-ready");
+    this.embedEl.addClass(...this.imageClasses);
+    this.imageClasses = [];
   }
 
   /**
@@ -319,7 +341,7 @@ export class InlineDrawing extends Component {
   private fail(error: unknown): void {
     console.error("Inline Excalidraw: showing the image instead of an inline drawing for", this.file.path, error);
     this.state = "failed";
-    this.embedEl.removeClass("ix-embed", "ix-ready");
+    this.showImage();
     const { bandEl } = this;
     void this.closeView().finally(() => bandEl.remove());
   }
@@ -396,8 +418,7 @@ export class InlineDrawing extends Component {
       !!current && current.lockScroll && current.lockZoom && samePage(current, page) && Math.abs(current.zoom / zoom - 1) < 1e-3;
     if (locked && !this.resetView) return;
 
-    const magnified = !!current && state.zoom.value > zoom * 1.001;
-    if (current && magnified && !this.resetView) {
+    if (current && zoomedIn(state.zoom.value, current.zoom) && !this.resetView) {
       // The user zoomed in: the page changes around them, their position and zoom stay.
       api.updateScene({ appState: { scrollConstraints: constraints } });
       return;
@@ -462,6 +483,7 @@ export class InlineDrawing extends Component {
       penMode: () => this.api?.getAppState().penMode === true,
       fingerPans: () => !!this.api && this.plugin.host.fingerPans(this.api.getAppState()),
       activate: () => this.activate(),
+      showMenu: (event) => this.plugin.showDrawingMenu(this, event),
       scroller: () => this.scroller(),
       pressChanged: (pressed) => {
         if (this.pressed === pressed) return;

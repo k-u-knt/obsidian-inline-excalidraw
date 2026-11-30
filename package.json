@@ -1,6 +1,6 @@
 {
   "name": "obsidian-inline-excalidraw",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Draw on Excalidraw embeds right inside the note: as wide as the note, growing downward as you write.",
   "private": true,
   "type": "module",

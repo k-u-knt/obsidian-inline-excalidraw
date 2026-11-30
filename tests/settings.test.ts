@@ -8,7 +8,7 @@ describe("sanitizeSettings", () => {
   });
 
   it("keeps valid values", () => {
-    const stored = { mode: "marked", pageWidth: 900, extraBelowPx: 300, maxHeightPx: 5000 };
+    const stored = { enabled: false, pageWidth: 900, extraBelowPx: 300, maxHeightPx: 5000 };
     expect(sanitizeSettings(stored)).toEqual(stored);
   });
 
@@ -20,7 +20,13 @@ describe("sanitizeSettings", () => {
     expect(sanitizeSettings({ maxHeightPx: null }).maxHeightPx).toBe(DEFAULT_SETTINGS.maxHeightPx);
   });
 
-  it("drops an unknown mode and keys of older versions", () => {
-    expect(sanitizeSettings({ mode: "sometimes", fingerDraws: true })).toEqual(DEFAULT_SETTINGS);
+  it("reads the mode of version 0.1.0 as on or off", () => {
+    expect(sanitizeSettings({ mode: "off" }).enabled).toBe(false);
+    expect(sanitizeSettings({ mode: "all" }).enabled).toBe(true);
+    expect(sanitizeSettings({ mode: "marked" }).enabled).toBe(true);
+  });
+
+  it("drops what is not a setting", () => {
+    expect(sanitizeSettings({ enabled: "no", fingerDraws: true })).toEqual(DEFAULT_SETTINGS);
   });
 });

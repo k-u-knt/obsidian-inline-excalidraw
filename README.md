@@ -1,8 +1,9 @@
 # Inline Excalidraw
 
-Draw on an Excalidraw embed right inside the note. An embed such as `![[Sketch.excalidraw]]` stops being a
-picture and becomes a sheet of paper in the note: as wide as the note, edited in place with Excalidraw's own
-tools, and growing downward as you write, like handwriting in Apple Notes.
+Draw on an Excalidraw embed right inside the note. An embed marked `inline`, as in
+`![[Sketch.excalidraw|inline]]`, stops being a picture and becomes a sheet of paper in the note: as wide as
+the note, edited in place with Excalidraw's own tools, and growing downward as you write, like handwriting in
+Apple Notes. Every other embed stays exactly as the Excalidraw plugin shows it.
 
 Requires the [Excalidraw plugin](https://github.com/zsviczian/obsidian-excalidraw-plugin). Built and tested
 with Excalidraw 2.29.3 on Obsidian 1.14.5: on macOS, and in Obsidian's phone and tablet emulation. It has not
@@ -29,28 +30,31 @@ commands. This plugin stores nothing in the drawing.
 
 | To | Do |
 |---|---|
-| Add a drawing to a note | Command **Insert a new drawing here**. It is created exactly as Excalidraw's "create new drawing and embed" does (same name, folder, template), without opening a tab |
+| Add an inline drawing to a note | Command **Insert a new drawing here**. It is created exactly as Excalidraw's "create new drawing and embed" does (same name, folder, template), marked `inline`, without opening a tab |
+| Make an existing embed inline | Right-click it and choose **Show inline**, or put the cursor on its line and run **Switch the drawing between inline and regular** |
+| Make it a regular embed again | Right-click the drawing while it is not being edited and choose **Show as a regular embed**, or run the same command |
 | Draw | Click or tap the drawing, or touch it with a pen |
 | Finish | Click or tap anywhere else in the note, or command **Finish drawing** |
 | Zoom into the page | Ctrl/Cmd + wheel, pinch on a trackpad, or pinch with two fingers, while drawing |
 | Use the full canvas | Command **Open the drawing in its own tab** |
 | Turn it off for a while | Command **Turn inline drawings on or off** |
 
-Per embed, in the note itself:
+What an embed is, is written in the note itself: the word `inline` in its alias. The switch only writes or
+removes that word, and keeps a width or a caption.
 
 | Embed | Shown as |
 |---|---|
-| `![[Sketch.excalidraw]]` | Inline drawing, as wide as the note |
-| `![[Sketch.excalidraw\|300]]` | Inline drawing, 300 px wide |
-| `![[Sketch.excalidraw\|static]]` | Excalidraw's own image, untouched |
-| `![[Sketch.excalidraw\|inline]]` | Inline drawing even when the setting is "only marked embeds" |
-| `![[Sketch.excalidraw#^frame=…]]` | Excalidraw's own image: a link to a part of a drawing stays a picture |
+| `![[Sketch.excalidraw]]` | Excalidraw's own embed, untouched |
+| `![[Sketch.excalidraw\|inline]]` | Inline drawing, as wide as the note |
+| `![[Sketch.excalidraw\|inline\|300]]` | Inline drawing, 300 px wide |
+| `![inline](Sketch.excalidraw.md)` | Inline drawing, written as a Markdown link |
+| `![[Sketch.excalidraw#^frame=…\|inline]]` | Excalidraw's own image: a link to a part of a drawing stays a picture |
 
 ## Settings
 
 | Setting | Default | Meaning |
 |---|---|---|
-| Inline drawings | Every Excalidraw embed | Every embed, only embeds marked `inline`, or off |
+| Inline drawings | On | Embeds marked `inline` are drawn on inside the note. Off: every embed is left to Excalidraw |
 | Paper width | 720 | Width of the paper in Excalidraw units. Smaller makes strokes look larger |
 | Blank paper below | 220 px | Room kept below the last stroke while drawing |
 | Tallest drawing | 3000 px | A longer page scrolls inside its own area |
@@ -94,7 +98,8 @@ inline.drawings();        // paths of the drawings shown inline
 inline.edit(path);        // start drawing in one of them
 inline.finish();          // stop, saving
 inline.active();          // path being edited, or null
-await inline.setMode("all" | "marked" | "off");
+inline.switch();          // switch the embed on the cursor's line, or the drawing on screen, between inline and regular
+await inline.setEnabled(true | false);
 ```
 
 ## How it works

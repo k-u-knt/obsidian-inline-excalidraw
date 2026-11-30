@@ -160,6 +160,15 @@ export function visibleSlice(layout: Layout, currentTop: number | null): Bounds 
   return [page.x, top, page.x + page.width, top + sliceHeight];
 }
 
+/**
+ * True when the user has zoomed into the page: the zoom is above the one the page was last locked at.
+ * Compared with that zoom, not with the zoom a new layout asks for: a band that became narrower lowers the
+ * fit zoom without anybody having zoomed.
+ */
+export function zoomedIn(zoom: number, lockedZoom: number): boolean {
+  return zoom > lockedZoom * 1.001;
+}
+
 export function samePage(a: Page | null, b: Page | null, tolerance = 0.01): boolean {
   if (!a || !b) return a === b;
   return (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageScrolls, layoutPage, pageFrame, samePage, scrollRoom, visibleSlice, type PageOptions } from "../src/page";
+import { pageScrolls, layoutPage, pageFrame, samePage, scrollRoom, visibleSlice, zoomedIn, type PageOptions } from "../src/page";
 
 const options: PageOptions = {
   pageWidth: 720,
@@ -124,5 +124,18 @@ describe("samePage", () => {
     expect(samePage(a, { ...a, height: 501 })).toBe(false);
     expect(samePage(a, null)).toBe(false);
     expect(samePage(null, null)).toBe(true);
+  });
+});
+
+describe("zoomedIn", () => {
+  it("is true only above the zoom the page was locked at", () => {
+    expect(zoomedIn(0.554, 0.554)).toBe(false);
+    expect(zoomedIn(0.5541, 0.554)).toBe(false);
+    expect(zoomedIn(0.8, 0.554)).toBe(true);
+  });
+
+  it("does not take a band that became narrower for a zoom by the user", () => {
+    // Locked at 0.949 while the band was 1200 px wide; the band is 700 px again and the layout asks for 0.554.
+    expect(zoomedIn(0.949, 0.949)).toBe(false);
   });
 });

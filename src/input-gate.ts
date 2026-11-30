@@ -2,8 +2,8 @@
  * Decides, before Excalidraw sees them, which pointer and wheel events over an inline drawing belong to
  * the canvas and which to the note around it.
  *
- * - A drawing that is not being edited takes no mouse or finger input: a click or tap starts editing, and
- *   a finger dragged over it scrolls the note.
+ * - A drawing that is not being edited takes no mouse or finger input: a click or tap starts editing, a
+ *   right-click opens a menu, and a finger dragged over it scrolls the note.
  * - A pen always draws, and starts editing with its first stroke.
  * - While editing, a finger is Excalidraw's: it draws, or, in Excalidraw's pen mode, pans the page and
  *   pinches to zoom. Where Excalidraw does not pan with one finger, or the page has nothing more to show
@@ -29,6 +29,8 @@ export interface GateHost {
   scroller(): HTMLElement | null;
   /** A pointer went down on, or was lifted from, the drawing. */
   pressChanged(pressed: boolean): void;
+  /** A right-click on the drawing while it is not being edited. */
+  showMenu(event: MouseEvent): void;
 }
 
 const TAP_DISTANCE = 6;
@@ -166,6 +168,11 @@ export function installInputGate(band: HTMLElement, host: GateHost): () => void 
     if (idle || (wakingPress && onSurface(e))) block(e);
     // An idle drawing takes no focus, and a press on it selects nothing in the note.
     if (idle && e.type === "mousedown") e.preventDefault();
+    // Its right-click opens this plugin's menu; while editing, the right-click is Excalidraw's.
+    if (idle && e.type === "contextmenu") {
+      e.preventDefault();
+      host.showMenu(e);
+    }
     if (e.type === "click") wakingPress = false;
   };
 

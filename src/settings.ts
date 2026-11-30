@@ -1,13 +1,11 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
-import { INLINE_MARK, STATIC_MARK } from "./embed";
+import { INLINE_MARK } from "./embed";
 import type InlineExcalidrawPlugin from "./main";
 import type { PageOptions } from "./page";
 
-/** Which Excalidraw embeds become inline drawings. */
-export type InlineMode = "all" | "marked" | "off";
-
 export interface InlineExcalidrawSettings {
-  mode: InlineMode;
+  /** Embeds marked inline are shown as inline drawings. Off: every embed is left to the Excalidraw plugin. */
+  enabled: boolean;
   /** Width of the paper in Excalidraw units. At 100% zoom one unit is one pixel. */
   pageWidth: number;
   /** Blank paper kept below the last stroke while drawing, in px. */
@@ -17,7 +15,7 @@ export interface InlineExcalidrawSettings {
 }
 
 export const DEFAULT_SETTINGS: InlineExcalidrawSettings = {
-  mode: "all",
+  enabled: true,
   pageWidth: 720,
   extraBelowPx: 220,
   maxHeightPx: 3000,
@@ -36,7 +34,6 @@ export function pageOptions(s: InlineExcalidrawSettings): PageOptions {
   };
 }
 
-const MODES: readonly InlineMode[] = ["all", "marked", "off"];
 /** Lowest and highest value of each number setting. */
 const LIMITS = {
   pageWidth: [200, 4000],
@@ -60,7 +57,8 @@ function numberSetting(key: NumberSetting, value: unknown): number {
 export function sanitizeSettings(data: unknown): InlineExcalidrawSettings {
   const stored = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
   return {
-    mode: MODES.includes(stored.mode as InlineMode) ? (stored.mode as InlineMode) : DEFAULT_SETTINGS.mode,
+    // Version 0.1.0 stored a mode instead: "off" was off, the others on.
+    enabled: typeof stored.enabled === "boolean" ? stored.enabled : stored.mode !== "off",
     pageWidth: numberSetting("pageWidth", stored.pageWidth),
     extraBelowPx: numberSetting("extraBelowPx", stored.extraBelowPx),
     maxHeightPx: numberSetting("maxHeightPx", stored.maxHeightPx),
@@ -84,19 +82,15 @@ export class InlineExcalidrawSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Inline drawings")
       .setDesc(
-        `Which Excalidraw embeds are drawn on inside the note. Whatever you choose, an embed marked ` +
-          `"${STATIC_MARK}", as in ![[drawing|${STATIC_MARK}]], stays an image, and one marked "${INLINE_MARK}" is always inline.`,
+        `Embeds marked "${INLINE_MARK}", as in ![[drawing|${INLINE_MARK}]], are drawn on inside the note. Every other ` +
+          `embed stays as the Excalidraw plugin shows it. To mark an embed, right-click it and choose "Show inline", ` +
+          `or run "Switch the drawing between inline and regular" with the cursor on its line.`,
       )
-      .addDropdown((d) =>
-        d
-          .addOption("all", "Every Excalidraw embed")
-          .addOption("marked", `Only embeds marked "${INLINE_MARK}"`)
-          .addOption("off", "Off")
-          .setValue(s.mode)
-          .onChange(async (value) => {
-            s.mode = value as InlineMode;
-            await save();
-          }),
+      .addToggle((t) =>
+        t.setValue(s.enabled).onChange(async (value) => {
+          s.enabled = value;
+          await save();
+        }),
       );
 
     new Setting(containerEl)
