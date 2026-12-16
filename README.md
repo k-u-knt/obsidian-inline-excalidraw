@@ -13,12 +13,20 @@ been verified on a real iPad or iPhone yet (see [Limits](#limits)).
 
 - **Fills the note.** The drawing is always as wide as the note. A drawing wider than the paper is fitted to
   the note; a small one keeps its natural size.
-- **Draw in place.** Click or tap the drawing (or touch it with a pen) and Excalidraw's own toolbar appears
-  on it. Click or tap back into the text to finish: the drawing is saved and the toolbar goes away.
+- **Draw in place.** The button at the top left of the drawing starts and finishes drawing; a click, a tap
+  or a pen stroke on the drawing starts it too. Excalidraw's own toolbar appears on the drawing while you
+  draw. When you finish, the drawing is saved and the toolbar goes away.
+- **The writing hand may rest.** While you draw, a finger, a palm or a pen on the note around the drawing
+  does nothing: it places no cursor, opens no menu and does not end the drawing. A finger dragged over the
+  note still scrolls it.
+- **Two writing modes.** With the button, you say when drawing starts and finishes. Always on, the paper is
+  ready for the pen all the time and drawing finishes by itself after a pause. See
+  [Writing modes](#writing-modes).
 - **A page, not an infinite canvas.** The left, right and top edges are fixed. You cannot scroll or zoom the
   drawing out of its page, so the wheel and a finger keep scrolling the note.
 - **Grows downward.** While you draw, blank paper stays below your last stroke and the page lengthens as you
-  reach its end. When you finish, the page is trimmed back to what you drew.
+  reach its end. When you finish, the page is trimmed back to what you drew (in the always-on mode the
+  paper stays open instead, so the note does not move).
 - **Magnify when needed.** Pinch on a trackpad, or hold Ctrl/Cmd and turn the wheel, to zoom into the page
   with Excalidraw's own zoom. Zooming out stops at the full page.
 - **Pen first.** A pen stroke on a drawing that is not being edited is drawn straight away.
@@ -33,8 +41,8 @@ commands. This plugin stores nothing in the drawing.
 | Add an inline drawing to a note | Command **Insert a new drawing here**. It is created exactly as Excalidraw's "create new drawing and embed" does (same name, folder, template), marked `inline`, without opening a tab |
 | Make an existing embed inline | Right-click it and choose **Show inline**, or put the cursor on its line and run **Switch the drawing between inline and regular** |
 | Make it a regular embed again | Right-click the drawing while it is not being edited and choose **Show as a regular embed**, or run the same command |
-| Draw | Click or tap the drawing, or touch it with a pen |
-| Finish | Click or tap anywhere else in the note, or command **Finish drawing** |
+| Draw | Press the button on the drawing, click or tap the drawing, or touch it with a pen |
+| Finish | Press the button again, click in the note with a mouse, or run **Finish drawing**. Always on: it also finishes by itself after a pause |
 | Zoom into the page | Ctrl/Cmd + wheel, pinch on a trackpad, or pinch with two fingers, while drawing |
 | Use the full canvas | Command **Open the drawing in its own tab** |
 | Turn it off for a while | Command **Turn inline drawings on or off** |
@@ -50,11 +58,34 @@ removes that word, and keeps a width or a caption.
 | `![inline](Sketch.excalidraw.md)` | Inline drawing, written as a Markdown link |
 | `![[Sketch.excalidraw#^frame=…\|inline]]` | Excalidraw's own image: a link to a part of a drawing stays a picture |
 
+## Writing modes
+
+The setting **Writing mode** chooses how drawing starts and finishes.
+
+| | Button (default) | Always on |
+|---|---|---|
+| Paper in the editing view | Open only while you draw | Always open: blank paper below, room for the toolbar on top |
+| Start | Button, tap or click, pen stroke | Pen stroke, tap or click, button |
+| Finish | Button, **Finish drawing**, mouse click in the note | The same, and by itself after the pause |
+| Palm or finger on the note while drawing | Ignored | Ignored |
+| Reading view | Works as in the editing view | Display only |
+
+- **Button.** Drawing lasts until you finish it. A tap or a palm on the note never ends it.
+- **Always on.** Starting and finishing only show and hide Excalidraw's toolbar, so nothing in the note
+  moves. The pause (5 seconds, adjustable) is counted from the moment the last finger or pen leaves the
+  drawing. It does not end while a hand is on the screen, a menu or dialog of the drawing is open, or a text
+  is being typed. With a mouse there is no pause: a click in the note finishes. Drawing that was started
+  with the button, a menu or a command has no pause either, until a finger or pen is used on the drawing. In reading view a drawing
+  takes no pen, tap or click and has no button; **Draw** in its right-click menu and the command
+  **Draw in the drawing on screen** still start it.
+
 ## Settings
 
 | Setting | Default | Meaning |
 |---|---|---|
 | Inline drawings | On | Embeds marked `inline` are drawn on inside the note. Off: every embed is left to Excalidraw |
+| Writing mode | Button | How drawing starts and finishes: **Button** or **Always on**. See [Writing modes](#writing-modes) |
+| Pause before finishing | 5 s | Always on: time without a finger or pen on the drawing after which drawing finishes. 2 to 120 seconds |
 | Paper width | 720 | Width of the paper in Excalidraw units. Smaller makes strokes look larger |
 | Blank paper below | 220 px | Room kept below the last stroke while drawing |
 | Tallest drawing | 3000 px | A longer page scrolls inside its own area |
@@ -73,6 +104,12 @@ Excalidraw turns pen mode on by itself at the first pen stroke, and its setting 
 for every drawing on mobile. On a phone without a pen, switch pen mode off in the toolbar to draw with a
 finger. A drawing that is not being edited never takes a finger: dragging over it scrolls the note and a
 tap starts editing.
+
+The hand that holds the pen rests on the screen, often on the note outside the drawing and often before the
+pen touches down. While a drawing is being edited, the note around it therefore takes no tap and no long
+press, and no touch outside the drawing ends the editing; dragging a finger over the note still scrolls it.
+A tap on another drawing starts nothing either: touch it with the pen, or press its button, to move there.
+To get back to the text, press the button (or, always on, wait for the pause).
 
 ## Installation
 
@@ -114,7 +151,14 @@ tab. Three things are added around it:
    and zoom lock) hold the canvas on that page. The plugin only decides which page.
 3. **The input gate** (`src/input-gate.ts`). Before Excalidraw sees an event, it decides whether it belongs
    to the canvas or to the note: the wheel scrolls the note, a pen draws, a click or tap starts editing, and
-   a finger follows Excalidraw's pen mode.
+   a finger follows Excalidraw's pen mode. Its two rules for what starts and what ends editing are pure
+   functions, unit-tested.
+
+A drawing has one state: being edited or not. Around the drawing being edited, `src/drawing-manager.ts`
+ends the editing on a mouse press in the note and keeps a finger's or pen's tap from the note; in the mobile
+app `styles.css` also takes the long press and the text cursor from the note, with a rule that follows the
+drawing's own state. The always-on mode adds no second state: the page is laid out as for editing all the
+time, and a timer finishes the editing.
 
 `src/excalidraw.ts` is the only file that knows the Excalidraw plugin. Every part of it that is used is
 feature-detected: with an Excalidraw that lacks one, embeds simply stay Excalidraw's images.
@@ -130,14 +174,22 @@ Three places reach beyond Obsidian's public API, all deliberately small:
 
 ## Limits
 
-- **iPad and iPhone are not verified on real hardware.** The phone and tablet layouts, tap to edit, finger
-  scrolling, pinch to zoom and pen drawing were tested in Obsidian's mobile emulation on a Mac, with emulated
-  touch and pen input. Safari's own handling of touch and of the Apple Pencil was not.
+- **iPad and iPhone are not verified on real hardware.** The phone and tablet layouts, the button, tap to
+  edit, finger scrolling, pen drawing, the resting palm and the pause were tested in Obsidian's mobile
+  emulation on a Mac, with emulated touch and pen input. Safari's own handling of touch, of palms and of the
+  Apple Pencil was not.
+- In the button mode, scrolling the drawing out of sight does not finish it: the note keeps ignoring taps
+  until you press the button.
+- In the always-on mode every inline drawing in the editing view is as tall as writing needs: at least
+  380 px, plus the blank paper below. That is the price of a note that does not move.
+- A finger held still on a drawing that is being edited opens Excalidraw's own menu after half a second, as
+  it does in Excalidraw.
 - A drawing shown twice at once (two embeds, or an embed and a tab) is two editors of one file. They follow
   each other when one is saved, as two Excalidraw tabs do.
 - The top of the page cannot be extended upward from the note. Open the drawing in its own tab for that.
-- Excalidraw's toolbars are laid over the drawing. While editing, the page gets a strip of blank paper under
-  the top toolbar so nothing is hidden by it.
+- Excalidraw's toolbars are laid over the drawing. A page that is open for drawing gets a strip of blank
+  paper under the top toolbar so nothing is hidden by it. Excalidraw's own menu button is moved aside for
+  this plugin's button by its class name; a later Excalidraw that renames it may show the two overlapping.
 
 ## Development
 

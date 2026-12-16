@@ -41,10 +41,16 @@ export interface LayoutInput {
   /** Width the note gives the band, in px. */
   bandWidth: number;
   options: PageOptions;
-  /** Being edited: the page only grows, and keeps blank paper below the content. */
+  /** Open for editing: the page only grows, and keeps blank paper below the content. */
   active: boolean;
   /** The page shown until now, while editing; null to compute the page from the content alone. */
   previous: Page | null;
+  /**
+   * Height of Excalidraw's toolbar over the top of the band, in px. The toolbar cannot be moved from over
+   * the page, so a page that is opened for editing starts that much higher, on blank paper. A page that is
+   * already open (`previous`) has that paper, and a page that is not being edited shows no toolbar.
+   */
+  toolbarPx?: number;
 }
 
 export interface Layout {
@@ -99,11 +105,13 @@ export function layoutPage(input: LayoutInput): Layout {
   const width = right - x;
   const zoom = bandWidth / width;
   const toScene = (px: number) => px / zoom;
+  if (active && !previous) y -= toScene(input.toolbarPx ?? 0);
 
   let bottom: number;
   if (active) {
     bottom = y + toScene(o.activeMinHeightPx);
-    if (!empty) bottom = Math.max(bottom, content[3] + toScene(o.extraBelowPx));
+    // Never less than the margin of a page that is not being edited: opening a page does not shorten it.
+    if (!empty) bottom = Math.max(bottom, content[3] + Math.max(toScene(o.extraBelowPx), o.padding));
     if (previous) bottom = Math.max(bottom, previous.y + previous.height);
   } else if (empty) {
     bottom = y + toScene(o.emptyHeightPx);

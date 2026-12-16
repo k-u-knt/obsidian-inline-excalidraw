@@ -139,3 +139,48 @@ describe("zoomedIn", () => {
     expect(zoomedIn(0.949, 0.949)).toBe(false);
   });
 });
+
+describe("layoutPage with a toolbar over the top of the band", () => {
+  const open = { options, active: true, previous: null } as const;
+
+  it("starts the page of a drawing opened for writing one toolbar higher", () => {
+    const { page } = layoutPage({ ...open, content: [100, 50, 500, 400], bandWidth: 720, toolbarPx: 48 });
+    expect(page).toMatchObject({ x: 0, y: -48, width: 720 });
+    expect(page.y + page.height).toBe(400 + 220);
+  });
+
+  it("measures the toolbar in px of the note, whatever the zoom", () => {
+    const { page, zoom } = layoutPage({ ...open, content: [100, 50, 500, 400], bandWidth: 360, toolbarPx: 48 });
+    expect(zoom).toBe(0.5);
+    expect(page.y).toBe(-96);
+  });
+
+  it("gives an empty drawing its smallest writing height, toolbar included", () => {
+    const layout = layoutPage({ ...open, content: null, bandWidth: 720, toolbarPx: 48 });
+    expect(layout.page.y).toBe(-48);
+    expect(layout.bandHeight).toBe(380);
+  });
+
+  it("leaves a page that is already open where it is", () => {
+    const previous = { x: 0, y: -48, width: 720, height: 668 };
+    const input = { content: [100, 50, 500, 400], bandWidth: 720, options, active: true, previous } as const;
+    expect(layoutPage({ ...input, toolbarPx: 48 })).toEqual(layoutPage(input));
+  });
+
+  it("gives a drawing that is not open no room for a toolbar", () => {
+    const input = { content: [100, 50, 500, 400], bandWidth: 720, options, active: false, previous: null } as const;
+    expect(layoutPage({ ...input, toolbarPx: 48 })).toEqual(layoutPage(input));
+  });
+});
+
+describe("layoutPage, open against trimmed", () => {
+  it("never ends an open page above the end of the trimmed one", () => {
+    // Zoom 4: the blank paper below, 40 px, is less on the canvas than the margin of a trimmed page.
+    const narrow = { ...options, pageWidth: 200, extraBelowPx: 40 };
+    const input = { content: [0, 0, 200, 900], bandWidth: 800, options: narrow, previous: null } as const;
+    const trimmed = layoutPage({ ...input, active: false }).page;
+    const open = layoutPage({ ...input, active: true }).page;
+    expect(open.y + open.height).toBeGreaterThanOrEqual(trimmed.y + trimmed.height);
+  });
+});
+

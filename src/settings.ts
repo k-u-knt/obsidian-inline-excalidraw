@@ -3,9 +3,20 @@ import { INLINE_MARK } from "./embed";
 import type InlineExcalidrawPlugin from "./main";
 import type { PageOptions } from "./page";
 
+/**
+ * How editing starts and finishes.
+ * - "button": by hand. The button on the drawing, a tap or a pen stroke starts it; the button finishes it.
+ * - "always": in the note's editing view the paper is always open and a pen stroke starts editing, which
+ *   finishes by itself after a pause; in reading view the drawing is display only.
+ */
+export type WritingMode = "button" | "always";
+
 export interface InlineExcalidrawSettings {
   /** Embeds marked inline are shown as inline drawings. Off: every embed is left to the Excalidraw plugin. */
   enabled: boolean;
+  writing: WritingMode;
+  /** In the always-on mode: seconds without a pen or finger on the drawing after which editing finishes. */
+  idleSeconds: number;
   /** Width of the paper in Excalidraw units. At 100% zoom one unit is one pixel. */
   pageWidth: number;
   /** Blank paper kept below the last stroke while drawing, in px. */
@@ -16,6 +27,8 @@ export interface InlineExcalidrawSettings {
 
 export const DEFAULT_SETTINGS: InlineExcalidrawSettings = {
   enabled: true,
+  writing: "button",
+  idleSeconds: 5,
   pageWidth: 720,
   extraBelowPx: 220,
   maxHeightPx: 3000,
@@ -36,6 +49,7 @@ export function pageOptions(s: InlineExcalidrawSettings): PageOptions {
 
 /** Lowest and highest value of each number setting. */
 const LIMITS = {
+  idleSeconds: [2, 120],
   pageWidth: [200, 4000],
   extraBelowPx: [40, 2000],
   maxHeightPx: [400, 12000],
@@ -59,6 +73,8 @@ export function sanitizeSettings(data: unknown): InlineExcalidrawSettings {
   return {
     // Version 0.1.0 stored a mode instead: "off" was off, the others on.
     enabled: typeof stored.enabled === "boolean" ? stored.enabled : stored.mode !== "off",
+    writing: stored.writing === "always" ? "always" : "button",
+    idleSeconds: numberSetting("idleSeconds", stored.idleSeconds),
     pageWidth: numberSetting("pageWidth", stored.pageWidth),
     extraBelowPx: numberSetting("extraBelowPx", stored.extraBelowPx),
     maxHeightPx: numberSetting("maxHeightPx", stored.maxHeightPx),
@@ -89,6 +105,34 @@ export class InlineExcalidrawSettingTab extends PluginSettingTab {
       .addToggle((t) =>
         t.setValue(s.enabled).onChange(async (value) => {
           s.enabled = value;
+          await save();
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName("Writing mode")
+      .setDesc(
+        "Button: the button on a drawing starts and finishes drawing; a tap or a pen stroke starts it too. " +
+          "Always on: in editing view the paper is always open, a pen stroke starts drawing and it finishes by itself " +
+          "after a pause; in reading view a drawing is display only.",
+      )
+      .addDropdown((d) =>
+        d
+          .addOption("button", "Button")
+          .addOption("always", "Always on")
+          .setValue(s.writing)
+          .onChange(async (value) => {
+            s.writing = value === "always" ? "always" : "button";
+            await save();
+          }),
+      );
+
+    new Setting(containerEl)
+      .setName("Pause before finishing")
+      .setDesc("In the always-on mode: seconds without a pen or finger on the drawing after which drawing finishes.")
+      .addText((t) =>
+        t.setValue(String(s.idleSeconds)).onChange(async (value) => {
+          s.idleSeconds = numberSetting("idleSeconds", value);
           await save();
         }),
       );

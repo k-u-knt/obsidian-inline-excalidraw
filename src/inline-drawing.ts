@@ -5,10 +5,16 @@
  * embed instead of in a tab. Loading, saving, images, pen settings and every tool stay Excalidraw's. This
  * class adds only the page: it sizes the band to the note's width, locks Excalidraw's viewport to the page
  * with Excalidraw's own viewport constraints, and lengthens the page as the content grows.
+ *
+ * A drawing has one state, being edited or not (`active`). Two things follow from it and from the "Writing
+ * mode" setting: whether editing may start here by pen, tap, click or button (`writable`), and whether the
+ * page is laid out for writing (`paperOpen`). In the always-on mode the paper of a drawing in an editing
+ * view is open all the time, so starting and finishing only show and hide Excalidraw's toolbars and the
+ * note does not move; editing then finishes by itself after a pause.
  */
-import { Component, ItemView, TFile, View, Workspace, WorkspaceLeaf, WorkspaceSplit } from "obsidian";
+import { Component, ItemView, TFile, View, Workspace, WorkspaceLeaf, WorkspaceSplit, setIcon } from "obsidian";
 import { EXCALIDRAW_VIEW_TYPE, type AppState, type ExcalidrawApi, type ExcalidrawView, type SceneElement } from "./excalidraw";
-import { installInputGate, type GateHost } from "./input-gate";
+import { installInputGate, isHand, startsWriteMode, type GateHost } from "./input-gate";
 import type InlineExcalidrawPlugin from "./main";
 import { pageScrolls, layoutPage, samePage, visibleSlice, zoomedIn, type Bounds, type Layout, type Page } from "./page";
 import { pageOptions } from "./settings";
@@ -33,6 +39,17 @@ const MIN_TOOLBAR_WINDOW_PX = 240;
  * act on a press of an image embed (enlarge it, zoom it, offer to resize it); an inline drawing is not one.
  */
 const IMAGE_EMBED_CLASSES = ["media-embed", "image-embed"];
+/** The parts of an inline drawing in a note: its band and the rail of its button. */
+const DRAWING_SELECTOR = ".ix-band, .ix-rail";
+/** Where the note is written, as opposed to read: live preview and source mode. */
+const EDITING_VIEW_SELECTOR = ".markdown-source-view";
+/**
+ * Open menus, dialogs and pickers, Obsidian's and Excalidraw's: editing does not finish by itself under one.
+ * Excalidraw's own are looked for inside the band, Obsidian's anywhere in the window.
+ */
+const OPEN_POPUP_SELECTOR = ".menu, .modal-container, .suggestion-container";
+const OPEN_EXCALIDRAW_POPUP_SELECTOR =
+  ".dropdown-menu, .context-menu, .Modal, .excalidraw-modal-container > *, [data-radix-popper-content-wrapper], .popover";
 /** A drawing that has been out of sight this long gives up its editor until it is seen again. */
 const SLEEP_AFTER_HIDDEN_MS = 15000;
 
@@ -40,6 +57,12 @@ export type DrawingState = "waiting" | "loading" | "ready" | "failed";
 
 export class InlineDrawing extends Component {
   readonly bandEl: HTMLElement;
+  /**
+   * Holds the button that starts and finishes editing, over the band's left edge. It lies beside the band
+   * and not in it: the band keeps every event from what is inside it while the drawing is not being edited.
+   */
+  private readonly railEl: HTMLElement;
+  private readonly toggleEl: HTMLButtonElement;
   state: DrawingState = "waiting";
 
   private leaf: WorkspaceLeaf | null = null;
@@ -57,8 +80,12 @@ export class InlineDrawing extends Component {
   private scrollerEl: HTMLElement | null = null;
   /** Everything that lives only while the Excalidraw view is open: listeners on it and on the band. */
   private session: Component | null = null;
-  /** Editing just started: the page still needs its strip of blank paper under Excalidraw's toolbar. */
-  private needsToolbarStrip = false;
+  /** The page was last laid out for writing: it is kept, and only grows, while it stays so. */
+  private pageOpen = false;
+  /** Width of the band the page was last laid out for, in px. */
+  private pageBandWidth = 0;
+  /** Counts the pause after which editing finishes by itself, in the always-on mode; 0 while it does not run. */
+  private pauseTimer = 0;
   private splitEl: HTMLElement | null = null;
   private sleepTimer = 0;
   /** The image classes taken off the embed while it shows the drawing itself. */
@@ -76,16 +103,51 @@ export class InlineDrawing extends Component {
     super();
     this.bandEl = embedEl.ownerDocument.createElement("div");
     this.bandEl.addClass("ix-band");
+    this.railEl = embedEl.ownerDocument.createElement("div");
+    this.railEl.addClass("ix-rail");
+    this.toggleEl = this.railEl.createEl("button", { cls: "ix-toggle" });
   }
 
   get isActive(): boolean {
     return this.active;
   }
 
-  /** True while the keyboard focus is inside the drawing. */
+  /**
+   * True where editing starts with a pen, a tap, a click or the button. In the always-on mode that is the
+   * note's editing view only; elsewhere the drawing is display only, and a menu or command starts it.
+   */
+  private get writable(): boolean {
+    return this.plugin.settings.writing !== "always" || !!this.embedEl.closest(EDITING_VIEW_SELECTOR);
+  }
+
+  /** True while the page is laid out for writing: while editing, and all the time where the always-on mode applies. */
+  private get paperOpen(): boolean {
+    return this.active || (this.plugin.settings.writing === "always" && this.writable);
+  }
+
+  /** True for anything that is part of the drawing in the note: a press there is not a press outside it. */
+  owns(target: Node): boolean {
+    return this.bandEl.contains(target) || this.railEl.contains(target);
+  }
+
+  /** True for a place in the note around the drawing that is no inline drawing itself: where the writing hand rests. */
+  restsOn(target: Element): boolean {
+    const scroller = this.scroller();
+    return !!scroller && scroller.contains(target) && !target.closest(DRAWING_SELECTOR);
+  }
+
+  /** True while the keyboard focus is inside the drawing, its button included. */
   get hasFocus(): boolean {
     const focused = this.bandEl.ownerDocument.activeElement;
-    return !!focused && this.bandEl.contains(focused);
+    return !!focused && this.owns(focused);
+  }
+
+  /**
+   * A drawing that is no longer shown at all, as when its note changes between editing and reading view, is
+   * not being edited any more. One that was only scrolled away still is.
+   */
+  finishIfHidden(): void {
+    if (this.active && !this.bandEl.offsetParent) this.deactivate();
   }
 
   /** Make the drawing the active view again, after Obsidian moved that elsewhere without the user. */
@@ -101,7 +163,14 @@ export class InlineDrawing extends Component {
   onload(): void {
     this.embedEl.addClass("ix-embed");
     if (this.widthPx) this.bandEl.setCssProps({ "--ix-band-width": `${this.widthPx}px` });
-    this.embedEl.appendChild(this.bandEl);
+    this.attach();
+    this.showMode();
+    this.registerDomEvent(this.toggleEl, "click", () => (this.active ? this.deactivate() : this.activate()));
+    // A press on the button moves no focus, and is not a press on the embed for the editor around it.
+    this.registerDomEvent(this.toggleEl, "mousedown", (event) => event.preventDefault());
+    for (const type of ["pointerdown", "mousedown", "click", "dblclick", "contextmenu", "touchstart", "touchend"] as const) {
+      this.registerDomEvent(this.toggleEl, type, (event) => event.stopPropagation());
+    }
     // An editor is open only for a drawing that is on screen or close to it: it is opened when the drawing
     // comes into view, and closed again some time after the drawing was hidden, as in a background tab.
     const win = this.bandEl.win as GlobalWindow;
@@ -124,10 +193,25 @@ export class InlineDrawing extends Component {
 
   onunload(): void {
     this.disposed = true;
+    this.stopPause();
     if (this.syncFrame) this.bandEl.win.cancelAnimationFrame(this.syncFrame);
     this.showImage();
+    this.railEl.remove();
     const { bandEl } = this;
     void this.closeView().finally(() => bandEl.remove());
+  }
+
+  /** Puts the band and its button into the embed. */
+  private attach(): void {
+    this.embedEl.append(this.railEl, this.bandEl);
+  }
+
+  /** The button says what a press on it does: start editing, or finish. A drawing that is display only has none. */
+  private showMode(): void {
+    this.embedEl.toggleClass("ix-display", !this.writable && !this.active);
+    setIcon(this.toggleEl, this.active ? "check" : "pencil");
+    this.toggleEl.setAttribute("aria-label", this.active ? "Finish drawing" : "Draw");
+    this.toggleEl.setAttribute("aria-pressed", String(this.active));
   }
 
   /** Close the Excalidraw view, saving first. The band stays, at its height, so the note does not move. */
@@ -163,14 +247,17 @@ export class InlineDrawing extends Component {
 
   /** The band was taken out of its embed, as happens when the embed is rendered again: put it back. */
   reattach(): void {
-    if (this.disposed || this.bandEl.parentElement === this.embedEl) return;
-    this.embedEl.appendChild(this.bandEl);
+    if (this.disposed || (this.bandEl.parentElement === this.embedEl && this.railEl.parentElement === this.embedEl)) return;
+    this.attach();
     this.requestSync();
   }
 
-  /** Settings changed: lay the page out again. */
+  /** Settings changed: lay the page out again, in the writing mode that is set now. */
   refresh(): void {
     this.resetView = !this.active;
+    // A pause that is being counted starts again, at its new length; in the button mode it stops.
+    if (this.pauseTimer) this.countPause();
+    this.showMode();
     this.requestSync();
   }
 
@@ -180,27 +267,33 @@ export class InlineDrawing extends Component {
     this.plugin.drawings.deactivateAll(this);
     this.active = true;
     this.tameCanvasFocus();
-    this.needsToolbarStrip = true;
     this.bandEl.addClass("is-active");
+    this.showMode();
+    // The toolbars appear now, also under a pen that is already down: on the part of the band that is on screen.
+    this.pinToolbars();
     // Blank paper is for writing on: an empty drawing starts with the pen instead of the selection tool.
     if (!this.api.getSceneElements().some((e) => !e.isDeleted)) this.api.setActiveTool?.({ type: "freedraw" });
     // Excalidraw's own commands and hotkeys act on the active view, and its keys on the focused canvas.
     this.plugin.app.workspace.setActiveLeaf(this.leaf, { focus: true });
-    if (!this.hasFocus) this.bandEl.querySelector<HTMLElement>(".excalidraw-container")?.focus();
+    const focused = this.bandEl.ownerDocument.activeElement;
+    if (!focused || !this.bandEl.contains(focused)) this.bandEl.querySelector<HTMLElement>(".excalidraw-container")?.focus();
     this.requestSync();
   }
 
-  /** Stop editing: save, hide the toolbars and trim the page to its content. */
+  /** Stop editing: save and hide the toolbars. Where the paper does not stay open, trim the page to its content. */
   deactivate(): void {
     if (!this.active) return;
     this.active = false;
+    this.stopPause();
     this.tameCanvasFocus();
     this.bandEl.removeClass("is-active");
+    this.showMode();
     // Leaving a text element commits it, as clicking the canvas would.
     const focused = this.bandEl.ownerDocument.activeElement;
     if (focused?.instanceOf(HTMLElement) && this.bandEl.contains(focused)) focused.blur();
     this.api?.updateScene({ appState: { selectedElementIds: {} } });
-    this.resetView = true;
+    // Paper that stays open is left as it is, at its zoom and position: nothing in the note moves.
+    if (!this.paperOpen) this.resetView = true;
     this.returnFocusToNote();
     void this.save(this.view);
     this.requestSync();
@@ -213,6 +306,41 @@ export class InlineDrawing extends Component {
     } catch (error) {
       console.error("Inline Excalidraw: could not save", this.file.path, error);
     }
+  }
+
+  /**
+   * Starts the count of the pause, after use of the drawing. Only use by hand, with a finger or a pen,
+   * counts, and only in the always-on mode: with a mouse, a click outside the drawing finishes the editing.
+   */
+  private countPause(byHand = true): void {
+    this.stopPause();
+    const { writing, idleSeconds } = this.plugin.settings;
+    if (!this.active || writing !== "always" || !byHand) return;
+    this.pauseTimer = this.bandEl.win.setTimeout(() => this.pauseOver(), idleSeconds * 1000);
+  }
+
+  private stopPause(): void {
+    if (this.pauseTimer) this.bandEl.win.clearTimeout(this.pauseTimer);
+    this.pauseTimer = 0;
+  }
+
+  /** The pause has passed: editing finishes, unless a hand is still on the screen or something is open. */
+  private pauseOver(): void {
+    this.pauseTimer = 0;
+    if (!this.active) return;
+    if (this.pressed || this.plugin.drawings.handDown() || this.busy()) this.countPause();
+    else this.deactivate();
+  }
+
+  /** True while a menu, dialog or picker of the drawing is open, or a text in it is being typed. */
+  private busy(): boolean {
+    const doc = this.bandEl.ownerDocument;
+    const focused = doc.activeElement;
+    return (
+      !!doc.querySelector(OPEN_POPUP_SELECTOR) ||
+      !!this.bandEl.querySelector(OPEN_EXCALIDRAW_POPUP_SELECTOR) ||
+      (!!focused && this.bandEl.contains(focused) && focused.matches("textarea, input, [contenteditable]"))
+    );
   }
 
   private returnFocusToNote(): void {
@@ -273,6 +401,8 @@ export class InlineDrawing extends Component {
     resize.observe(this.bandEl);
     session.register(() => resize.disconnect());
     session.register(installInputGate(this.bandEl, this.gateHost()));
+    // Typing in the drawing is use of it: a pause that is being counted starts again.
+    session.registerDomEvent(this.bandEl, "keydown", () => this.pauseTimer && this.countPause(), { capture: true });
     // Excalidraw places pointer input by the canvas's position in the window, which moves as the note scrolls.
     const scroller = this.scroller();
     if (scroller) {
@@ -300,7 +430,7 @@ export class InlineDrawing extends Component {
 
   /** Gives the embed back to the Excalidraw plugin's image. */
   private showImage(): void {
-    this.embedEl.removeClass("ix-embed", "ix-ready");
+    this.embedEl.removeClass("ix-embed", "ix-ready", "ix-display");
     this.embedEl.addClass(...this.imageClasses);
     this.imageClasses = [];
   }
@@ -342,6 +472,7 @@ export class InlineDrawing extends Component {
     console.error("Inline Excalidraw: showing the image instead of an inline drawing for", this.file.path, error);
     this.state = "failed";
     this.showImage();
+    this.railEl.remove();
     const { bandEl } = this;
     void this.closeView().finally(() => bandEl.remove());
   }
@@ -375,23 +506,26 @@ export class InlineDrawing extends Component {
     if (this.bounds?.elements !== elements) {
       this.bounds = { elements, value: this.plugin.host.contentBounds(view, elements) };
     }
-    let previous = this.active && !this.resetView ? this.page : null;
-    if (this.active && this.needsToolbarStrip && previous) {
-      // Excalidraw's toolbar lies over the top of the canvas. The page cannot be moved from under it, so
-      // while editing the page starts one toolbar higher, on blank paper.
-      const strip = this.toolbarHeight(rect) / (rect.width / previous.width);
-      previous = { ...previous, y: previous.y - strip, height: previous.height + strip };
-      this.needsToolbarStrip = false;
-    }
+    const open = this.paperOpen;
+    // Open paper shows Excalidraw's toolbars, or keeps their room: they are laid out, and can be measured.
+    this.bandEl.toggleClass("ix-open", open);
+    // Paper that only lies open is laid out afresh when the note changes width: what is measured in px (the
+    // toolbar, the blank paper below) is another length on the canvas then, and a page that only grows
+    // would keep the longest of them. Under the pen the page is never laid out afresh.
+    const sameWidth = Math.abs(rect.width - this.pageBandWidth) <= 0.5;
+    const previous = open && this.pageOpen && !this.resetView && (this.active || sameWidth) ? this.page : null;
     const layout = layoutPage({
       content: this.bounds.value,
       bandWidth: rect.width,
       options: pageOptions(this.plugin.settings),
-      active: this.active,
+      active: open,
       previous,
+      toolbarPx: open && !previous ? this.toolbarHeight(rect) : 0,
     });
     if (this.active) this.pinToolbars();
     this.page = layout.page;
+    this.pageOpen = open;
+    this.pageBandWidth = rect.width;
     this.bandEl.toggleClass("is-empty", this.bounds.value === null);
 
     if (Math.abs(rect.height - layout.bandHeight) > 0.5) {
@@ -450,15 +584,21 @@ export class InlineDrawing extends Component {
   /**
    * Keeps Excalidraw's toolbars on the part of the band that is on screen: a page longer than the window
    * would otherwise leave them above or below it. The insets are read by styles.css.
+   *
+   * The part on screen ends at the scroller's padding, as it does for the button, which sticks there: on a
+   * phone Obsidian's header and navigation bar float over the note, and the padding is the room they take.
    */
   private pinToolbars(): void {
     const scroller = this.scroller();
     if (!scroller) return;
     const band = this.bandEl.getBoundingClientRect();
     const view = scroller.getBoundingClientRect();
+    const style = this.bandEl.win.getComputedStyle(scroller);
+    const viewTop = view.top + (Number.parseFloat(style.paddingTop) || 0);
+    const viewBottom = view.bottom - (Number.parseFloat(style.paddingBottom) || 0);
     const room = Math.max(0, band.height - MIN_TOOLBAR_WINDOW_PX);
-    const top = Math.min(Math.max(view.top - band.top, 0), room);
-    const bottom = Math.min(Math.max(band.bottom - view.bottom, 0), room - top);
+    const top = Math.min(Math.max(viewTop - band.top, 0), room);
+    const bottom = Math.min(Math.max(band.bottom - viewBottom, 0), room - top);
     this.bandEl.setCssProps({ "--ix-inset-top": `${top}px`, "--ix-inset-bottom": `${Math.max(0, bottom)}px` });
   }
 
@@ -482,7 +622,15 @@ export class InlineDrawing extends Component {
       isActive: () => this.active,
       penMode: () => this.api?.getAppState().penMode === true,
       fingerPans: () => !!this.api && this.plugin.host.fingerPans(this.api.getAppState()),
-      activate: () => this.activate(),
+      activate: (pointerType) => {
+        this.activate();
+        // A tap that started the editing was lifted before it did: its pause counts from here. A pen that
+        // started it is still down, and its pause counts from its lift.
+        if (!this.pressed) this.countPause(isHand(pointerType));
+      },
+      starts: (pointerType) =>
+        startsWriteMode({ pointerType, writable: this.writable, otherWriting: !!this.plugin.drawings.activeDrawing() }),
+      used: (pointerType, down) => (down ? this.stopPause() : this.countPause(isHand(pointerType))),
       showMenu: (event) => this.plugin.showDrawingMenu(this, event),
       scroller: () => this.scroller(),
       pressChanged: (pressed) => {

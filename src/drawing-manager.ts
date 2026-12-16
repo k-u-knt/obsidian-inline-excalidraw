@@ -10,6 +10,7 @@ import { around } from "monkey-around";
 import { Component, FileView, MarkdownView, TFile, View, Workspace, WorkspaceLeaf, debounce } from "obsidian";
 import { EXCALIDRAW_TESTED_VERSION, EXCALIDRAW_VIEW_TYPE } from "./excalidraw";
 import { InlineDrawing } from "./inline-drawing";
+import { PointersDown, endsWriteMode, isHand } from "./input-gate";
 import type InlineExcalidrawPlugin from "./main";
 import { parseEmbed, type EmbedRequest } from "./embed";
 
@@ -39,6 +40,8 @@ export class DrawingManager extends Component {
   private warned = false;
   private lastContext: { el: HTMLElement; at: number } | null = null;
   private unloaded = false;
+  /** The fingers and pens that are on the screen, in a drawing or anywhere around it. */
+  private readonly touching = new PointersDown();
   private readonly requestScan = debounce(() => this.scan(), 80, false);
 
   constructor(private readonly plugin: InlineExcalidrawPlugin) {
@@ -83,6 +86,11 @@ export class DrawingManager extends Component {
 
   activeDrawing(): InlineDrawing | null {
     return this.all().find((d) => d.isActive) ?? null;
+  }
+
+  /** True while a finger, a palm or a pen is on the screen, in a drawing or anywhere around it. */
+  handDown(): boolean {
+    return this.touching.size > 0;
   }
 
   deactivateAll(except?: InlineDrawing): void {
@@ -149,6 +157,11 @@ export class DrawingManager extends Component {
     observer.observe(doc.body, { childList: true, subtree: true });
     this.observers.set(doc, observer);
     this.registerDomEvent(doc, "pointerdown", (event) => this.onDocumentPointerDown(event), { capture: true });
+    for (const type of ["pointerup", "pointercancel"] as const) {
+      this.registerDomEvent(doc, type, (event) => this.touching.release(event.pointerId), { capture: true });
+    }
+    this.registerDomEvent(doc, "touchend", (event) => this.onDocumentTap(event), { capture: true, passive: false });
+    this.registerDomEvent(doc, "click", (event) => this.onDocumentTap(event), { capture: true });
     this.registerDomEvent(doc, "contextmenu", (event) => this.onDocumentContextMenu(event), { capture: true });
     this.requestScan();
   }
@@ -160,15 +173,49 @@ export class DrawingManager extends Component {
   }
 
   private onDocumentPointerDown(event: PointerEvent): void {
+    if (isHand(event.pointerType)) this.touching.press(event);
     const active = this.activeDrawing();
     // Not `instanceof`: an element of a pop-out window is not an Element of this one.
     const target = event.target as Node | null;
-    if (!active || !target?.instanceOf(Element) || active.bandEl.contains(target)) return;
-    if (target.closest(WORKSPACE_SELECTOR)) active.deactivate();
+    if (!active || !target?.instanceOf(Element) || active.owns(target)) return;
+    const press = {
+      pointerType: event.pointerType,
+      inWorkspace: !!target.closest(WORKSPACE_SELECTOR),
+      onDrawing: this.all().some((d) => d.owns(target)),
+    };
+    if (endsWriteMode(press)) active.deactivate();
+    // A pen that is a mouse to the browser focuses what it presses; a finger does so when it is lifted.
+    else if (this.shielded(target)) event.preventDefault();
+  }
+
+  /**
+   * The tap that ends a finger's or a pen's press on the note around the drawing being edited. It moves no
+   * focus and places no cursor: the hand that holds the pen rests there. A drag is no tap, and scrolls the note.
+   */
+  private onDocumentTap(event: TouchEvent | MouseEvent): void {
+    const target = event.target as Node | null;
+    if (!target?.instanceOf(Element) || !this.shielded(target)) return;
+    if (event.cancelable) event.preventDefault();
+    if (event.type === "click") event.stopPropagation();
+  }
+
+  /**
+   * True for a place in the note around the drawing being edited. A mouse press there has ended the editing
+   * by the time this is asked, so what is left is a finger or a pen. In the mobile app styles.css shields
+   * the same place from what no event can stop: the long press and the text cursor of the system.
+   */
+  private shielded(target: Element): boolean {
+    return !!this.activeDrawing()?.restsOn(target);
   }
 
   private onDocumentContextMenu(event: MouseEvent): void {
     const target = event.target as Node | null;
+    // A long press of the resting hand on the note around the drawing being edited opens no menu.
+    if (target?.instanceOf(Element) && this.shielded(target)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const el = target?.instanceOf(Element) ? target.closest<HTMLElement>(EMBED_SELECTOR) : null;
     this.lastContext = el && !el.closest(EXCLUDED_ANCESTORS) ? { el, at: Date.now() } : null;
   }
@@ -184,6 +231,7 @@ export class DrawingManager extends Component {
         this.removeChild(drawing);
       } else if (drawing.state !== "failed") {
         drawing.reattach();
+        drawing.finishIfHidden();
       }
     }
     if (!available) return;

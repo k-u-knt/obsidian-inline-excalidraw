@@ -4,6 +4,12 @@
    until then, and if the drawing cannot be opened, the image stays. */
 .internal-embed.ix-embed {
   position: relative;
+  /* Side of the button that starts and finishes editing. */
+  --ix-toggle-size: 32px;
+}
+
+.is-mobile .internal-embed.ix-embed {
+  --ix-toggle-size: 44px;
 }
 
 .internal-embed.ix-embed.ix-ready {
@@ -12,8 +18,14 @@
   max-width: 100%;
 }
 
-.internal-embed.ix-embed.ix-ready > :not(.ix-band) {
+.internal-embed.ix-embed.ix-ready > :not(.ix-band, .ix-rail) {
   display: none !important;
+}
+
+/* No button before the drawing is ready, nor on one that is display only. */
+.internal-embed.ix-embed:not(.ix-ready) > .ix-rail,
+.internal-embed.ix-embed.ix-display > .ix-rail {
+  display: none;
 }
 
 .internal-embed.ix-embed:not(.ix-ready) > .ix-band {
@@ -66,9 +78,17 @@
 }
 
 /* Not being edited: only the drawing shows, without Excalidraw's toolbars and menus. */
-.ix-band:not(.is-active) .excalidraw-container > :not(.excalidraw__canvas-wrapper, canvas, .SVGLayer, .excalidraw-textEditorContainer),
-.ix-band:not(.is-active) .excalidraw-toolsPanel-wrapper {
+.ix-band:not(.is-active, .ix-open) .excalidraw-container > :not(.excalidraw__canvas-wrapper, canvas, .SVGLayer, .excalidraw-textEditorContainer),
+.ix-band:not(.is-active, .ix-open) .excalidraw-toolsPanel-wrapper {
   display: none !important;
+}
+
+/* Paper that stays open while the drawing is not being edited (the always-on mode): the toolbars keep their
+   place, unseen, so that showing them moves nothing and the room they need can be measured. */
+.ix-band.ix-open:not(.is-active) .excalidraw-container > :not(.excalidraw__canvas-wrapper, canvas, .SVGLayer, .excalidraw-textEditorContainer),
+.ix-band.ix-open:not(.is-active) .excalidraw-toolsPanel-wrapper {
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 
 .ix-band:not(.is-active) canvas {
@@ -92,6 +112,10 @@
   content: "Tap, or touch with a pen, to draw";
 }
 
+.ix-embed.ix-display > .ix-band.is-empty::after {
+  content: none;
+}
+
 .ix-band .welcome-screen-center,
 .ix-band .welcome-screen-decor {
   display: none !important;
@@ -99,13 +123,84 @@
 
 /* While editing, Excalidraw's toolbars stay on the part of the band that is on screen. The insets are how
    much of the band lies above and below the visible part of the note; inline-drawing.ts keeps them current. */
-.ix-band.is-active .FixedSideContainer_side_top {
+.ix-band:is(.is-active, .ix-open) .FixedSideContainer_side_top {
   top: calc(var(--ix-inset-top, 0px) + 8px) !important;
   bottom: calc(var(--ix-inset-bottom, 0px) + 8px) !important;
 }
 
-.ix-band.is-active .App-bottom-bar,
-.ix-band.is-active .layer-ui__wrapper__footer {
+.ix-band:is(.is-active, .ix-open) .App-bottom-bar,
+.ix-band:is(.is-active, .ix-open) .layer-ui__wrapper__footer {
   /* Not `transform`: Excalidraw centres its phone toolbar with one. */
   translate: 0 calc(-1 * var(--ix-inset-bottom, 0px));
+}
+
+/* The button that starts and finishes editing, over the band's left edge. Its rail takes no room in the
+   note and sticks to the top of the note's window, so the button stays in reach on a long drawing. */
+.ix-rail {
+  /* Its own formatting context: the button's margin stays inside it, and the rail takes no room. */
+  display: flow-root;
+  position: sticky;
+  top: 4px;
+  z-index: 3;
+  height: calc(var(--ix-toggle-size) + 4px);
+  margin-bottom: calc(-1 * var(--ix-toggle-size) - 4px);
+  pointer-events: none;
+}
+
+.ix-rail > button.ix-toggle {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ix-toggle-size);
+  height: var(--ix-toggle-size);
+  margin: 4px 0 0 4px;
+  padding: 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  box-shadow: none;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0.35;
+  transition: opacity 120ms ease;
+}
+
+.ix-embed:hover > .ix-rail > button.ix-toggle,
+.is-mobile .ix-rail > button.ix-toggle,
+.ix-rail > button.ix-toggle:focus-visible,
+.ix-rail > button.ix-toggle[aria-pressed="true"] {
+  opacity: 1;
+}
+
+.ix-rail > button.ix-toggle[aria-pressed="true"] {
+  border-color: var(--interactive-accent);
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+/* Excalidraw's own menu button lies in the corner the button takes. Where it heads a column (desktop and
+   tablet layouts) the column starts below the button; where it starts a row (phone layout) it moves right. */
+.ix-band:is(.is-active, .ix-open) .App-menu_top__left {
+  margin-top: var(--ix-toggle-size);
+}
+
+.ix-band:is(.is-active, .ix-open) .App-toolbar-content > .excalidraw-ui-top-left {
+  margin-left: var(--ix-toggle-size);
+}
+
+/* While a drawing is being edited on a touch screen, the note around it takes no tap and no long press: the
+   hand that holds the pen rests there. Touches fall through to the note's scroller, so a drag still scrolls
+   the note. The rule follows the band's own state, so it ends with the editing, however that ends. */
+.is-mobile :is(.cm-sizer, .markdown-preview-sizer):has(.ix-band.is-active) {
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.is-mobile :is(.cm-sizer, .markdown-preview-sizer):has(.ix-band.is-active) .ix-embed.ix-ready > .ix-band {
+  pointer-events: auto;
+  -webkit-user-select: text;
+  user-select: text;
 }
