@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageScrolls, layoutPage, pageFrame, samePage, scrollRoom, visibleSlice, zoomedIn, type PageOptions } from "../src/page";
+import { pageScrolls, layoutPage, pageFrame, samePage, sameSides, sameZoom, scrollRoom, visibleSlice, zoomedIn, type PageOptions } from "../src/page";
 
 const options: PageOptions = {
   pageWidth: 720,
@@ -216,3 +216,33 @@ describe("layoutPage, open against trimmed", () => {
   });
 });
 
+describe("sameSides", () => {
+  const page = { x: 0, y: -40, width: 720, height: 600 };
+
+  it("is true for a page that only got longer", () => {
+    expect(sameSides(page, { ...page, height: 820 })).toBe(true);
+  });
+
+  it("is true for a page whose top moved as well, as when the paper opens with room for the toolbar", () => {
+    expect(sameSides(page, { ...page, y: -120, height: 900 })).toBe(true);
+  });
+
+  it("is false for a page whose sides moved: it is shown at another zoom", () => {
+    expect(sameSides(page, { ...page, x: -24 })).toBe(false);
+    expect(sameSides(page, { ...page, width: 760 })).toBe(false);
+  });
+
+  it("is false when there was no page", () => {
+    expect(sameSides(null, page)).toBe(false);
+  });
+});
+
+describe("sameZoom", () => {
+  it("is true for zooms that differ by rounding only", () => {
+    expect(sameZoom(0.9722, 0.97222)).toBe(true);
+  });
+
+  it("is false for the zoom of a band of another width", () => {
+    expect(sameZoom(0.9722, 0.6944)).toBe(false);
+  });
+});

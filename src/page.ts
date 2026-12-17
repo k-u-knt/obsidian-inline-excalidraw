@@ -203,3 +203,13 @@ export function samePage(a: Page | null, b: Page | null, tolerance = 0.01): bool
     Math.abs(a.height - b.height) <= tolerance
   );
 }
+
+/** Two zooms that fit the same page to the same band: they differ by rounding at most. */
+export function sameZoom(a: number, b: number): boolean {
+  return Math.abs(a / b - 1) < 1e-3;
+}
+
+/** The page has the sides it had: it is as wide as it was, at the same place, and so shown at the same zoom. */
+export function sameSides(a: Page | null, b: Page, tolerance = 0.01): boolean {
+  return !!a && Math.abs(a.x - b.x) <= tolerance && Math.abs(a.width - b.width) <= tolerance;
+}

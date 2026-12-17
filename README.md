@@ -33,7 +33,8 @@ been verified on a real iPad or iPhone yet (see [Limits](#limits)).
 - **Magnify when needed.** Pinch on a trackpad, or hold Ctrl/Cmd and turn the wheel, to zoom into the page
   with Excalidraw's own zoom, for finer drawing. Zooming out stops at the full page, and magnifying adds no
   paper: the page keeps its width. When drawing finishes, the page is shown whole again, in both modes.
-- **Pen first.** A pen stroke on a drawing that is not being edited is drawn straight away.
+- **Pen first.** A pen stroke on a drawing that is not being edited is drawn straight away. Writing always
+  starts with Excalidraw's pen tool: any other tool you pick lasts until you finish.
 
 Everything else is Excalidraw: its renderer, its tools, its file format, its saving, its settings and its
 commands. This plugin stores nothing in the drawing.

@@ -16,7 +16,7 @@ import { Component, ItemView, TFile, View, Workspace, WorkspaceLeaf, WorkspaceSp
 import { EXCALIDRAW_VIEW_TYPE, type AppState, type ExcalidrawApi, type ExcalidrawView, type SceneElement } from "./excalidraw";
 import { installInputGate, isHand, startsWriteMode, type GateHost } from "./input-gate";
 import type InlineExcalidrawPlugin from "./main";
-import { pageScrolls, layoutPage, samePage, visibleSlice, zoomedIn, type Bounds, type Layout, type Page } from "./page";
+import { pageScrolls, layoutPage, samePage, sameSides, sameZoom, visibleSlice, zoomedIn, type Bounds, type Layout, type Page } from "./page";
 import { pageOptions } from "./settings";
 
 type DetachedSplit = WorkspaceSplit & { containerEl: HTMLElement };
@@ -86,6 +86,8 @@ export class InlineDrawing extends Component {
   private pageBandWidth = 0;
   /** Writing has ended: a magnified page is shown whole again, once. */
   private showWhole = false;
+  /** The tool Excalidraw last reported when the pen was asked for. */
+  private toolSeen: unknown = null;
   /** Counts the pause after which editing finishes by itself, in the always-on mode; 0 while it does not run. */
   private pauseTimer = 0;
   private splitEl: HTMLElement | null = null;
@@ -234,6 +236,7 @@ export class InlineDrawing extends Component {
     this.leaf = null;
     this.session = null;
     this.bounds = null;
+    this.toolSeen = null;
     if (session) this.removeChild(session);
     try {
       await this.save(view);
@@ -275,8 +278,8 @@ export class InlineDrawing extends Component {
     this.showMode();
     // The toolbars appear now, also under a pen that is already down: on the part of the band that is on screen.
     this.pinToolbars();
-    // Blank paper is for writing on: an empty drawing starts with the pen instead of the selection tool.
-    if (!this.api.getSceneElements().some((e) => !e.isDeleted)) this.api.setActiveTool?.({ type: "freedraw" });
+    // Writing starts with the pen, also in a drawing that goes into write mode before it was ever laid out.
+    this.keepPen(this.api);
     // Excalidraw's own commands and hotkeys act on the active view, and its keys on the focused canvas.
     this.plugin.app.workspace.setActiveLeaf(this.leaf, { focus: true });
     const focused = this.bandEl.ownerDocument.activeElement;
@@ -296,12 +299,32 @@ export class InlineDrawing extends Component {
     const focused = this.bandEl.ownerDocument.activeElement;
     if (focused?.instanceOf(HTMLElement) && this.bandEl.contains(focused)) focused.blur();
     this.api?.updateScene({ appState: { selectedElementIds: {} } });
+    // Before the drawing is saved: Excalidraw keeps the tool in the file. Not under a pointer that is down.
+    if (this.api && !this.pressed) this.keepPen(this.api);
     // Paper that stays open keeps its place: nothing in the note moves. A magnified page is shown whole again.
     if (!this.paperOpen) this.resetView = true;
     this.showWhole = true;
     this.returnFocusToNote();
     void this.save(this.view);
     this.requestSync();
+  }
+
+  /**
+   * The paper is for writing on: a drawing that nobody writes on has the pen selected, so that the stroke
+   * that starts write mode is drawn. Excalidraw keeps the tool in the drawing's file, as its selection tool
+   * unless that was the pen or the hand, and gives it back whenever it loads the file. The pen is chosen
+   * before the stroke: a tool chosen under a pen that is already down is taken up only after the press.
+   * Asked for once for each tool Excalidraw reports: a request it does not grant is not repeated.
+   */
+  private keepPen(api: ExcalidrawApi): void {
+    const tool = api.getAppState().activeTool;
+    if (!tool || tool.type === "freedraw") {
+      this.toolSeen = null;
+      return;
+    }
+    if (tool === this.toolSeen) return;
+    this.toolSeen = tool;
+    api.setActiveTool?.({ type: "freedraw" });
   }
 
   /** Has Excalidraw save the drawing if it changed. A failure is Excalidraw's to show; here it is only logged. */
@@ -504,6 +527,7 @@ export class InlineDrawing extends Component {
     const { api, view } = this;
     // The page never moves under a stroke in progress: lifting the pointer asks again.
     if (!api || !view || this.disposed || this.pressed) return;
+    if (!this.active) this.keepPen(api);
     const rect = this.bandEl.getBoundingClientRect();
     if (rect.width < 8) return; // The note is hidden, as in a background tab.
 
@@ -535,6 +559,14 @@ export class InlineDrawing extends Component {
     this.bandEl.toggleClass("is-empty", this.bounds.value === null);
 
     if (Math.abs(rect.height - layout.bandHeight) > 0.5) {
+      // Excalidraw measures the resized band before the next sync. In a taller band it would centre the
+      // shorter page it is locked to, for a frame or more: its lock is given the page of that band first.
+      // A page with other sides, or in a band of another width, is shown at another zoom: lock() sets that.
+      const locked = api.getAppState().scrollConstraints;
+      const taller = layout.bandHeight > rect.height;
+      if (taller && locked && !this.resetView && sameSides(locked, layout.page) && sameZoom(locked.zoom, layout.zoom)) {
+        api.updateScene({ appState: { scrollConstraints: { ...locked, y: layout.page.y, height: layout.page.height } } });
+      }
       this.bandEl.setCssProps({ "--ix-band-height": `${layout.bandHeight}px` });
       this.plugin.drawings.noteResized(this.noteLeaf);
       return this.retrySync();
@@ -555,7 +587,7 @@ export class InlineDrawing extends Component {
     const current = state.scrollConstraints;
     const constraints = { ...page, lockScroll: true, lockZoom: true, zoom, overscroll: 0 };
     const locked =
-      !!current && current.lockScroll && current.lockZoom && samePage(current, page) && Math.abs(current.zoom / zoom - 1) < 1e-3;
+      !!current && current.lockScroll && current.lockZoom && samePage(current, page) && sameZoom(current.zoom, zoom);
     // Magnifying is for detail while writing: when writing is over the page is shown whole again, at its own
     // size. Asked for once: a zoom Excalidraw cannot give is not asked for again with every change.
     const zoomed = !!current && zoomedIn(state.zoom.value, current.zoom);
