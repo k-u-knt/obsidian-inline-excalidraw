@@ -7,7 +7,7 @@ import type { PageOptions } from "./page";
  * How editing starts and finishes.
  * - "button": by hand. The button on the drawing, a tap or a pen stroke starts it; the button finishes it.
  * - "always": in the note's editing view the paper is always open and a pen stroke starts editing, which
- *   finishes by itself after a pause; in reading view the drawing is display only.
+ *   finishes by itself after a pause; the drawing has no button, and in reading view it is display only.
  */
 export type WritingMode = "button" | "always";
 
@@ -114,7 +114,7 @@ export class InlineExcalidrawSettingTab extends PluginSettingTab {
       .setDesc(
         "Button: the button on a drawing starts and finishes drawing; a tap or a pen stroke starts it too. " +
           "Always on: in editing view the paper is always open, a pen stroke starts drawing and it finishes by itself " +
-          "after a pause; in reading view a drawing is display only.",
+          "after a pause; a drawing has no button, and in reading view it is display only.",
       )
       .addDropdown((d) =>
         d

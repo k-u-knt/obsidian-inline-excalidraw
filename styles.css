@@ -22,9 +22,9 @@
   display: none !important;
 }
 
-/* No button before the drawing is ready, nor on one that is display only. */
+/* No button before the drawing is ready, nor in the always-on mode. */
 .internal-embed.ix-embed:not(.ix-ready) > .ix-rail,
-.internal-embed.ix-embed.ix-display > .ix-rail {
+.internal-embed.ix-embed.ix-buttonless > .ix-rail {
   display: none;
 }
 
@@ -182,12 +182,13 @@
 }
 
 /* Excalidraw's own menu button lies in the corner the button takes. Where it heads a column (desktop and
-   tablet layouts) the column starts below the button; where it starts a row (phone layout) it moves right. */
-.ix-band:is(.is-active, .ix-open) .App-menu_top__left {
+   tablet layouts) the column starts below the button; where it starts a row (phone layout) it moves right.
+   A drawing without the button leaves Excalidraw's menu where it is. */
+.ix-embed:not(.ix-buttonless) > .ix-band:is(.is-active, .ix-open) .App-menu_top__left {
   margin-top: var(--ix-toggle-size);
 }
 
-.ix-band:is(.is-active, .ix-open) .App-toolbar-content > .excalidraw-ui-top-left {
+.ix-embed:not(.ix-buttonless) > .ix-band:is(.is-active, .ix-open) .App-toolbar-content > .excalidraw-ui-top-left {
   margin-left: var(--ix-toggle-size);
 }
 

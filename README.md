@@ -15,12 +15,12 @@ been verified on a real iPad or iPhone yet (see [Limits](#limits)).
   the note; a small one keeps its natural size.
 - **Draw in place.** The button at the top left of the drawing starts and finishes drawing; a click, a tap
   or a pen stroke on the drawing starts it too. Excalidraw's own toolbar appears on the drawing while you
-  draw. When you finish, the drawing is saved and the toolbar goes away.
+  draw. When you finish, the drawing is saved and the toolbar goes away. (The always-on mode has no button.)
 - **The writing hand may rest.** While you draw, a finger, a palm or a pen on the note around the drawing
   does nothing: it places no cursor, opens no menu and does not end the drawing. A finger dragged over the
   note still scrolls it.
 - **Two writing modes.** With the button, you say when drawing starts and finishes. Always on, the paper is
-  ready for the pen all the time and drawing finishes by itself after a pause. See
+  ready for the pen all the time, drawing finishes by itself after a pause, and there is no button. See
   [Writing modes](#writing-modes).
 - **A page, not an infinite canvas.** The left, right and top edges are fixed. You cannot scroll or zoom the
   drawing out of its page, so the wheel and a finger keep scrolling the note.
@@ -42,8 +42,8 @@ commands. This plugin stores nothing in the drawing.
 | Add an inline drawing to a note | Command **Insert a new drawing here**. It is created exactly as Excalidraw's "create new drawing and embed" does (same name, folder, template), marked `inline`, without opening a tab |
 | Make an existing embed inline | Right-click it and choose **Show inline**, or put the cursor on its line and run **Switch the drawing between inline and regular** |
 | Make it a regular embed again | Right-click the drawing while it is not being edited and choose **Show as a regular embed**, or run the same command |
-| Draw | Press the button on the drawing, click or tap the drawing, or touch it with a pen |
-| Finish | Press the button again, click in the note with a mouse, or run **Finish drawing**. Always on: it also finishes by itself after a pause |
+| Draw | Press the button on the drawing, click or tap the drawing, or touch it with a pen. Always on: no button |
+| Finish | Press the button again, click in the note with a mouse, or run **Finish drawing**. Always on: no button; it finishes by itself after a pause |
 | Zoom into the page | Ctrl/Cmd + wheel, pinch on a trackpad, or pinch with two fingers, while drawing |
 | Use the full canvas | Command **Open the drawing in its own tab** |
 | Turn it off for a while | Command **Turn inline drawings on or off** |
@@ -66,8 +66,9 @@ The setting **Writing mode** chooses how drawing starts and finishes.
 | | Button (default) | Always on |
 |---|---|---|
 | Paper in the editing view | Open only while you draw | Always open: blank paper below, room for the toolbar on top |
-| Start | Button, tap or click, pen stroke | Pen stroke, tap or click, button |
-| Finish | Button, **Finish drawing**, mouse click in the note | The same, and by itself after the pause |
+| Button at the top left | Yes | No |
+| Start | Button, tap or click, pen stroke | Pen stroke, tap or click |
+| Finish | Button, **Finish drawing**, mouse click in the note | By itself after the pause, **Finish drawing**, mouse click in the note |
 | Palm or finger on the note while drawing | Ignored | Ignored |
 | Reading view | Works as in the editing view | Display only |
 
@@ -76,8 +77,8 @@ The setting **Writing mode** chooses how drawing starts and finishes.
   moves. The pause (5 seconds, adjustable) is counted from the moment the last finger or pen leaves the
   drawing. It does not end while a hand is on the screen, a menu or dialog of the drawing is open, or a text
   is being typed. With a mouse there is no pause: a click in the note finishes. Drawing that was started
-  with the button, a menu or a command has no pause either, until a finger or pen is used on the drawing. In reading view a drawing
-  takes no pen, tap or click and has no button; **Draw** in its right-click menu and the command
+  from a menu or with a command has no pause either, until a finger or pen is used on the drawing. In
+  reading view a drawing takes no pen, tap or click; **Draw** in its right-click menu and the command
   **Draw in the drawing on screen** still start it.
 
 ## Settings
@@ -110,7 +111,7 @@ The hand that holds the pen rests on the screen, often on the note outside the d
 pen touches down. While a drawing is being edited, the note around it therefore takes no tap and no long
 press, and no touch outside the drawing ends the editing; dragging a finger over the note still scrolls it.
 A tap on another drawing starts nothing either: touch it with the pen, or press its button, to move there.
-To get back to the text, press the button (or, always on, wait for the pause).
+To get back to the text, press the button; always on, wait for the pause.
 
 ## Installation
 

@@ -209,6 +209,8 @@ export class InlineDrawing extends Component {
   /** The button says what a press on it does: start editing, or finish. A drawing that is display only has none. */
   private showMode(): void {
     this.embedEl.toggleClass("ix-display", !this.writable && !this.active);
+    // Always on, the pen starts drawing and the pause finishes it: the drawing has no button.
+    this.embedEl.toggleClass("ix-buttonless", this.plugin.settings.writing === "always");
     setIcon(this.toggleEl, this.active ? "check" : "pencil");
     this.toggleEl.setAttribute("aria-label", this.active ? "Finish drawing" : "Draw");
     this.toggleEl.setAttribute("aria-pressed", String(this.active));
@@ -430,7 +432,7 @@ export class InlineDrawing extends Component {
 
   /** Gives the embed back to the Excalidraw plugin's image. */
   private showImage(): void {
-    this.embedEl.removeClass("ix-embed", "ix-ready", "ix-display");
+    this.embedEl.removeClass("ix-embed", "ix-ready", "ix-display", "ix-buttonless");
     this.embedEl.addClass(...this.imageClasses);
     this.imageClasses = [];
   }
