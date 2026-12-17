@@ -24,12 +24,15 @@ been verified on a real iPad or iPhone yet (see [Limits](#limits)).
   [Writing modes](#writing-modes).
 - **A page, not an infinite canvas.** The left, right and top edges are fixed. You cannot scroll or zoom the
   drawing out of its page, so the wheel and a finger keep scrolling the note.
-- **Grows downward.** While you draw, blank paper stays below your last stroke and the page lengthens as you
-  reach its end. It never shortens under the pen. When you finish, the page is trimmed back to what you
+- **Grows downward, and only downward.** While you draw, blank paper stays below your last stroke and the
+  page lengthens as you reach its end. Its width and its top are fixed: a stroke, or anything else you
+  drag, that runs past the left, right or top edge of the paper stops at the edge, so the drawing is never
+  rescaled or pushed down under the pen. It never shortens under the pen. When you finish, the page is trimmed back to what you
   drew. In the always-on mode the paper stays open instead, so the note does not move, and its end follows
   the drawing: erase the lower part and, once drawing has finished, the paper shortens to what is left.
 - **Magnify when needed.** Pinch on a trackpad, or hold Ctrl/Cmd and turn the wheel, to zoom into the page
-  with Excalidraw's own zoom. Zooming out stops at the full page.
+  with Excalidraw's own zoom, for finer drawing. Zooming out stops at the full page, and magnifying adds no
+  paper: the page keeps its width. When drawing finishes, the page is shown whole again, in both modes.
 - **Pen first.** A pen stroke on a drawing that is not being edited is drawn straight away.
 
 Everything else is Excalidraw: its renderer, its tools, its file format, its saving, its settings and its
@@ -188,7 +191,14 @@ Three places reach beyond Obsidian's public API, all deliberately small:
   it does in Excalidraw.
 - A drawing shown twice at once (two embeds, or an embed and a tab) is two editors of one file. They follow
   each other when one is saved, as two Excalidraw tabs do.
-- The top of the page cannot be extended upward from the note. Open the drawing in its own tab for that.
+- The top of the page cannot be extended upward from the note, nor its sides outward. Open the drawing in
+  its own tab for that.
+- Only a pointer is held on the paper. Text typed past the edge, or a shape moved or resized over it, can
+  still end up beside the paper: it is cut off while you draw, and the page is widened to show it once you
+  finish.
+- A drawing that was not made on the page (one from elsewhere, or one with content beside the 720 px
+  paper) gets a page around its content with a small margin. Drawing into that margin makes the page that
+  much wider the next time the note is opened.
 - Excalidraw's toolbars are laid over the drawing. A page that is open for drawing gets a strip of blank
   paper under the top toolbar so nothing is hidden by it. Excalidraw's own menu button is moved aside for
   this plugin's button by its class name; a later Excalidraw that renames it may show the two overlapping.

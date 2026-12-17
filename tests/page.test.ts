@@ -23,6 +23,10 @@ describe("pageFrame", () => {
     expect(pageFrame([40, 30, 500, 400], options)).toEqual({ x: 0, y: 0, width: 720 });
   });
 
+  it("keeps a drawing on the page when a stroke ends a hair outside its edge", () => {
+    expect(pageFrame([-0.4, 10, 720.3, 100], options)).toEqual({ x: 0, y: 0, width: 720 });
+  });
+
   it("drops the blank top of a page whose content starts far down", () => {
     expect(pageFrame([100, 900, 500, 1200], options)).toEqual({ x: 0, y: 876, width: 720 });
   });
@@ -82,7 +86,22 @@ describe("layoutPage", () => {
     expect(layout.page).toEqual({ x: 0, y: -60, width: 720, height: 380 });
   });
 
-  it("widens the page for content that left it while editing", () => {
+  it("keeps the paper's width under the pen: content that left it sideways neither widens nor rescales it", () => {
+    const previous = { x: 0, y: 0, width: 720, height: 600 };
+    const layout = layoutPage({ content: [-50, 10, 900, 100], bandWidth: 720, options, active: true, previous, writing: true });
+    expect(layout.page.x).toBe(0);
+    expect(layout.page.width).toBe(720);
+    expect(layout.zoom).toBe(1);
+  });
+
+  it("keeps the paper's top under the pen: content above it does not push the drawing down", () => {
+    const previous = { x: 0, y: 0, width: 720, height: 600 };
+    const input = { content: [10, -80, 200, 100], bandWidth: 720, options, active: true, previous } as const;
+    expect(layoutPage({ ...input, writing: true }).page.y).toBe(0);
+    expect(layoutPage(input).page.y).toBe(-80); // shown once nobody writes
+  });
+
+  it("widens open paper for content that left it sideways once nobody writes on it, so nothing stays hidden", () => {
     const previous = { x: 0, y: 0, width: 720, height: 600 };
     const layout = layoutPage({ content: [-50, 10, 900, 100], bandWidth: 720, options, active: true, previous });
     expect(layout.page.x).toBe(-50);

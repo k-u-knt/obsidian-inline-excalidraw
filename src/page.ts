@@ -44,12 +44,13 @@ export interface LayoutInput {
   /** Open for editing: the page keeps blank paper below the content. */
   active: boolean;
   /**
-   * The page shown until now, while it is open: its top and sides stay where they are, and only move out
-   * for content that left them. Null to compute the page from the content alone.
+   * The page shown until now, while it is open: its top and sides stay where they are, and move out for
+   * content that left them only when nobody writes. Null to compute the page from the content alone.
    */
   previous: Page | null;
   /**
-   * Being written on: the page keeps its end too, so that nothing below it moves under the pen. Open paper
+   * Being written on: the page keeps its width, so that the drawing is never rescaled under the pen, its
+   * top, so that the drawing is not pushed down, and its end, so that nothing below it moves. Open paper
    * that nobody writes on ends where its content does, blank paper included: it shortens when the lower
    * part of the drawing is erased.
    */
@@ -76,6 +77,9 @@ export function isEmptyBounds(b: Bounds | null): b is null {
   return !b || !b.every(Number.isFinite) || (b[0] === b[2] && b[1] === b[3] && b[0] === 0 && b[1] === 0);
 }
 
+/** A stroke that ends this close outside the paper's side, in scene units, is still on the paper. */
+const PAGE_EDGE_SLACK = 1;
+
 /**
  * Left edge, top edge and width of the page when it is computed from the content alone.
  *
@@ -86,7 +90,7 @@ export function isEmptyBounds(b: Bounds | null): b is null {
 export function pageFrame(content: Bounds | null, o: PageOptions): { x: number; y: number; width: number } {
   if (isEmptyBounds(content)) return { x: 0, y: 0, width: o.pageWidth };
   const [minX, minY, maxX] = content;
-  if (minX >= 0 && maxX <= o.pageWidth) {
+  if (minX >= -PAGE_EDGE_SLACK && maxX <= o.pageWidth + PAGE_EDGE_SLACK) {
     return { x: 0, y: minY >= 0 && minY <= o.topSlack ? 0 : minY - o.padding, width: o.pageWidth };
   }
   return { x: minX - o.padding, y: minY - o.padding, width: Math.max(maxX - minX + 2 * o.padding, o.pageWidth) };
@@ -101,10 +105,13 @@ export function layoutPage(input: LayoutInput): Layout {
   let y: number;
   let right: number;
   if (active && previous) {
-    // Open paper does not move in the note: its top and sides only move out to hold content that left them.
-    x = empty ? previous.x : Math.min(previous.x, content[0]);
-    y = empty ? previous.y : Math.min(previous.y, content[1]);
-    right = empty ? previous.x + previous.width : Math.max(previous.x + previous.width, content[2]);
+    // Open paper does not move in the note. Its top and sides move out to hold content that left them only
+    // when nobody writes: under the pen the paper grows downward, a wider page would rescale the whole
+    // drawing and a higher one would push it down.
+    const fixed = empty || !!input.writing;
+    x = fixed ? previous.x : Math.min(previous.x, content[0]);
+    y = fixed ? previous.y : Math.min(previous.y, content[1]);
+    right = fixed ? previous.x + previous.width : Math.max(previous.x + previous.width, content[2]);
   } else {
     const frame = pageFrame(content, o);
     x = frame.x;

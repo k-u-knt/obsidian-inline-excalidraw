@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PointersDown, endsWriteMode, isHand, startsWriteMode } from "../src/input-gate";
+import { PointersDown, clampToPaper, endsWriteMode, isHand, startsWriteMode } from "../src/input-gate";
 
 describe("endsWriteMode", () => {
   it("ends on a mouse press in the workspace, as before", () => {
@@ -62,6 +62,15 @@ describe("PointersDown", () => {
     expect(down.size).toBe(0);
   });
 
+  it("says which pointer it holds", () => {
+    const down = new PointersDown();
+    down.press(press(7, "pen", true));
+    expect(down.holds(7)).toBe(true);
+    expect(down.holds(8)).toBe(false);
+    down.release(7);
+    expect(down.holds(7)).toBe(false);
+  });
+
   it("says when a released pointer was not held", () => {
     expect(new PointersDown().release(7)).toBe(false);
   });
@@ -98,3 +107,37 @@ describe("PointersDown", () => {
   });
 });
 
+describe("clampToPaper", () => {
+  const paper = { left: 100, right: 800, top: 50 };
+
+  it("leaves a pointer on the paper where it is", () => {
+    expect(clampToPaper({ x: 450, y: 300 }, paper)).toEqual({ x: 450, y: 300 });
+    expect(clampToPaper({ x: 101, y: 51 }, paper)).toEqual({ x: 101, y: 51 });
+    expect(clampToPaper({ x: 799, y: 51 }, paper)).toEqual({ x: 799, y: 51 });
+  });
+
+  it("holds a pointer that left the paper sideways one px inside its edge", () => {
+    expect(clampToPaper({ x: 860, y: 300 }, paper)).toEqual({ x: 799, y: 300 });
+    expect(clampToPaper({ x: -20, y: 300 }, paper)).toEqual({ x: 101, y: 300 });
+  });
+
+  it("keeps a pointer on the very edge inside too, so that no stroke ends outside by rounding", () => {
+    expect(clampToPaper({ x: 800, y: 300 }, paper).x).toBe(799);
+    expect(clampToPaper({ x: 100, y: 300 }, paper).x).toBe(101);
+  });
+
+  it("holds it at whole px, which survive a browser that drops the fraction of a position", () => {
+    const fractional = { left: 100.4, right: 799.6, top: 50.7 };
+    expect(clampToPaper({ x: 860, y: 300 }, fractional).x).toBe(798);
+    expect(clampToPaper({ x: -20, y: 300 }, fractional).x).toBe(102);
+    expect(clampToPaper({ x: 450, y: 10 }, fractional).y).toBe(52);
+  });
+
+  it("holds a pointer that left the paper over its top", () => {
+    expect(clampToPaper({ x: 450, y: 20 }, paper)).toEqual({ x: 450, y: 51 });
+  });
+
+  it("holds nothing back at the end of the paper, which is where it grows", () => {
+    expect(clampToPaper({ x: 450, y: 99999 }, paper)).toEqual({ x: 450, y: 99999 });
+  });
+});

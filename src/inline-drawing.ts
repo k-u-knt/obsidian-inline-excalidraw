@@ -84,6 +84,8 @@ export class InlineDrawing extends Component {
   private pageOpen = false;
   /** Width of the band the page was last laid out for, in px. */
   private pageBandWidth = 0;
+  /** Writing has ended: a magnified page is shown whole again, once. */
+  private showWhole = false;
   /** Counts the pause after which editing finishes by itself, in the always-on mode; 0 while it does not run. */
   private pauseTimer = 0;
   private splitEl: HTMLElement | null = null;
@@ -294,8 +296,9 @@ export class InlineDrawing extends Component {
     const focused = this.bandEl.ownerDocument.activeElement;
     if (focused?.instanceOf(HTMLElement) && this.bandEl.contains(focused)) focused.blur();
     this.api?.updateScene({ appState: { selectedElementIds: {} } });
-    // Paper that stays open is left as it is, at its zoom and position: nothing in the note moves.
+    // Paper that stays open keeps its place: nothing in the note moves. A magnified page is shown whole again.
     if (!this.paperOpen) this.resetView = true;
+    this.showWhole = true;
     this.returnFocusToNote();
     void this.save(this.view);
     this.requestSync();
@@ -553,9 +556,14 @@ export class InlineDrawing extends Component {
     const constraints = { ...page, lockScroll: true, lockZoom: true, zoom, overscroll: 0 };
     const locked =
       !!current && current.lockScroll && current.lockZoom && samePage(current, page) && Math.abs(current.zoom / zoom - 1) < 1e-3;
-    if (locked && !this.resetView) return;
+    // Magnifying is for detail while writing: when writing is over the page is shown whole again, at its own
+    // size. Asked for once: a zoom Excalidraw cannot give is not asked for again with every change.
+    const zoomed = !!current && zoomedIn(state.zoom.value, current.zoom);
+    const whole = this.showWhole && zoomed;
+    this.showWhole = false;
+    if (locked && !this.resetView && !whole) return;
 
-    if (current && zoomedIn(state.zoom.value, current.zoom) && !this.resetView) {
+    if (zoomed && !whole && !this.resetView) {
       // The user zoomed in: the page changes around them, their position and zoom stay.
       api.updateScene({ appState: { scrollConstraints: constraints } });
       return;

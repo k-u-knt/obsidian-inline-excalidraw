@@ -79,6 +79,29 @@ export class PointersDown {
   release(pointerId: number): boolean {
     return this.kinds.delete(pointerId);
   }
+
+  holds(pointerId: number): boolean {
+    return this.kinds.has(pointerId);
+  }
+}
+
+/** How far inside the paper's edge a pointer is held: a stroke never ends on the edge itself. */
+const PAPER_EDGE_PX = 1;
+
+/**
+ * Where a pointer that draws is, as far as Excalidraw is told: on the paper. The paper has a fixed width and
+ * a fixed top and grows downward only, so a stroke that runs past its side or its top stops at the edge.
+ * Nothing holds it back at the paper's end. The edge is taken at whole px, which a browser that drops the
+ * fraction of a position cannot move outside.
+ */
+export function clampToPaper(
+  at: { x: number; y: number },
+  paper: { left: number; right: number; top: number },
+): { x: number; y: number } {
+  const left = Math.ceil(paper.left) + PAPER_EDGE_PX;
+  const right = Math.floor(paper.right) - PAPER_EDGE_PX;
+  const top = Math.ceil(paper.top) + PAPER_EDGE_PX;
+  return { x: Math.min(Math.max(at.x, left), right), y: Math.max(at.y, top) };
 }
 
 /**
@@ -115,7 +138,7 @@ interface FingerScroll {
 }
 
 export function installInputGate(band: HTMLElement, host: GateHost): () => void {
-  const win = band.win;
+  const win = band.win as Window & typeof globalThis;
   const capture = { capture: true } as const;
   let press: { x: number; y: number; button: number } | null = null;
   let finger: FingerScroll | null = null;
@@ -284,6 +307,52 @@ export function installInputGate(band: HTMLElement, host: GateHost): () => void 
     if (held.release(e.pointerId) && held.size === 0) host.used(e.pointerType, false);
   };
 
+  // A pointer that draws stays on the paper. The browser's own event cannot be changed, so it is stopped,
+  // for every listener that has not heard it yet, and sent again from the edge. Excalidraw draws to where
+  // the pen is lifted, so the lift counts too.
+  const resent = new WeakSet<Event>();
+  const keepOnPaper = (e: PointerEvent) => {
+    if (resent.has(e) || !strokes.holds(e.pointerId) || !e.target) return;
+    // A pointer that moves with nothing pressed is not drawing: the lift that ended its stroke was never told.
+    if (e.type === "pointermove" && !e.buttons) return onRelease(e);
+    // Two fingers are a pinch, which may spread past the paper.
+    if (e.pointerType === "touch" && touches.size > 1) return;
+    const paper = band.getBoundingClientRect();
+    if (paper.width < 8) return; // The note is hidden, as in a background tab.
+    const at = clampToPaper({ x: e.clientX, y: e.clientY }, paper);
+    if (at.x === e.clientX && at.y === e.clientY) return;
+    e.stopImmediatePropagation();
+    const copy = new win.PointerEvent(e.type, {
+      bubbles: e.bubbles,
+      cancelable: e.cancelable,
+      composed: e.composed,
+      view: e.view,
+      detail: e.detail,
+      clientX: at.x,
+      clientY: at.y,
+      screenX: e.screenX + (at.x - e.clientX),
+      screenY: e.screenY + (at.y - e.clientY),
+      ctrlKey: e.ctrlKey,
+      shiftKey: e.shiftKey,
+      altKey: e.altKey,
+      metaKey: e.metaKey,
+      button: e.button,
+      buttons: e.buttons,
+      pointerId: e.pointerId,
+      pointerType: e.pointerType,
+      isPrimary: e.isPrimary,
+      width: e.width,
+      height: e.height,
+      pressure: e.pressure,
+      tangentialPressure: e.tangentialPressure,
+      tiltX: e.tiltX,
+      tiltY: e.tiltY,
+      twist: e.twist,
+    });
+    resent.add(copy);
+    if (!e.target.dispatchEvent(copy)) e.preventDefault();
+  };
+
   // Obsidian makes a leaf active when focus enters it, and the band sits inside the note's leaf: without
   // these two, every focus change in the drawing would hand the active view back to the note around it.
   const onFocusInCapture = (e: FocusEvent) => {
@@ -317,13 +386,18 @@ export function installInputGate(band: HTMLElement, host: GateHost): () => void 
     ["focusin", onFocusInBubble as EventListener, {}],
   ];
   for (const [type, listener, options] of bandListeners) band.addEventListener(type, listener, options);
-  // A stroke can end anywhere on screen, or be cancelled by the system.
+  // A stroke can run and end anywhere on screen, or be cancelled by the system. Held on the paper first:
+  // the event sent in its place is the one that ends the stroke.
+  win.addEventListener("pointermove", keepOnPaper, capture);
+  win.addEventListener("pointerup", keepOnPaper, capture);
   win.addEventListener("pointerup", onRelease, capture);
   win.addEventListener("pointercancel", onRelease, capture);
 
   return () => {
     stopMomentum();
     for (const [type, listener, options] of bandListeners) band.removeEventListener(type, listener, options);
+    win.removeEventListener("pointermove", keepOnPaper, capture);
+    win.removeEventListener("pointerup", keepOnPaper, capture);
     win.removeEventListener("pointerup", onRelease, capture);
     win.removeEventListener("pointercancel", onRelease, capture);
   };
