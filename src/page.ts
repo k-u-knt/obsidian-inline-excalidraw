@@ -213,3 +213,12 @@ export function sameZoom(a: number, b: number): boolean {
 export function sameSides(a: Page | null, b: Page, tolerance = 0.01): boolean {
   return !!a && Math.abs(a.x - b.x) <= tolerance && Math.abs(a.width - b.width) <= tolerance;
 }
+
+/**
+ * How much of a pane's lower end the screen's safe area covers, in px. `inset` is the height of the safe
+ * area along the screen's lower edge (the home indicator of an iPad or iPhone), `below` how far above that
+ * edge the pane ends.
+ */
+export function underScreenEdge(inset: number, below: number): number {
+  return Math.max(0, inset - Math.max(0, below));
+}

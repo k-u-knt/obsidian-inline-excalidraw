@@ -12,11 +12,11 @@
  * view is open all the time, so starting and finishing only show and hide Excalidraw's toolbars and the
  * note does not move; editing then finishes by itself after a pause.
  */
-import { Component, ItemView, TFile, View, Workspace, WorkspaceLeaf, WorkspaceSplit, setIcon } from "obsidian";
+import { Component, ItemView, Platform, TFile, View, Workspace, WorkspaceLeaf, WorkspaceSplit, setIcon } from "obsidian";
 import { EXCALIDRAW_VIEW_TYPE, type AppState, type ExcalidrawApi, type ExcalidrawView, type SceneElement } from "./excalidraw";
 import { installInputGate, isHand, startsWriteMode, type GateHost } from "./input-gate";
 import type InlineExcalidrawPlugin from "./main";
-import { pageScrolls, layoutPage, samePage, sameSides, sameZoom, visibleSlice, zoomedIn, type Bounds, type Layout, type Page } from "./page";
+import { pageScrolls, layoutPage, samePage, sameSides, sameZoom, underScreenEdge, visibleSlice, zoomedIn, type Bounds, type Layout, type Page } from "./page";
 import { pageOptions } from "./settings";
 
 type DetachedSplit = WorkspaceSplit & { containerEl: HTMLElement };
@@ -32,6 +32,14 @@ const SIZE_TOLERANCE = 1.5;
 const TOOLBAR_GAP_PX = 8;
 /** Excalidraw's toolbar along the top of the canvas: in its desktop and tablet layouts, and in its phone layout. */
 const TOP_TOOLBAR_SELECTOR = '[data-viewport-ui="top"], .App-top-bar .App-toolbar-content';
+/**
+ * Excalidraw's compact toolbar, and the layer that holds all its controls. In that layout styles.css takes
+ * the layer off the paper while the drawing is edited, into a bar along the bottom of the note's pane.
+ */
+const COMPACT_TOOLBAR_SELECTOR = ".layer-ui__wrapper .App-toolbar--compact";
+const CONTROLS_LAYER_SELECTOR = ".layer-ui__wrapper";
+/** The content of a note's pane, which ends above the bar. A note shown in another kind of pane has no bar. */
+const PANE_SELECTOR = '.workspace-leaf-content[data-type="markdown"]';
 /** The toolbars are never squeezed into less of the band than this, however little of it is on screen. */
 const MIN_TOOLBAR_WINDOW_PX = 240;
 /**
@@ -45,9 +53,11 @@ const DRAWING_SELECTOR = ".ix-band, .ix-rail";
 const EDITING_VIEW_SELECTOR = ".markdown-source-view";
 /**
  * Open menus, dialogs and pickers, Obsidian's and Excalidraw's: editing does not finish by itself under one.
- * Excalidraw's own are looked for inside the band, Obsidian's anywhere in the window.
+ * Obsidian's are looked for anywhere in the window, Excalidraw's own inside the band and in the layer at
+ * the end of the page where its compact layout opens its menus and pickers.
  */
 const OPEN_POPUP_SELECTOR = ".menu, .modal-container, .suggestion-container";
+const EXCALIDRAW_POPUP_LAYER_SELECTOR = "body > .excalidraw";
 const OPEN_EXCALIDRAW_POPUP_SELECTOR =
   ".dropdown-menu, .context-menu, .Modal, .excalidraw-modal-container > *, [data-radix-popper-content-wrapper], .popover";
 /** A drawing that has been out of sight this long gives up its editor until it is seen again. */
@@ -94,6 +104,12 @@ export class InlineDrawing extends Component {
   private sleepTimer = 0;
   /** The image classes taken off the embed while it shows the drawing itself. */
   private imageClasses: string[] = [];
+  /**
+   * While this drawing's controls are in the bar: the bar, the pane whose content ends above it, the bar's
+   * width and the part of it under the screen's safe area when its height was measured, that height, and
+   * what watches the two for a change of size.
+   */
+  private dock: { bar: HTMLElement; pane: HTMLElement; width: number; safe: number; height: number; watch: ResizeObserver } | null = null;
 
   constructor(
     private readonly plugin: InlineExcalidrawPlugin,
@@ -198,6 +214,9 @@ export class InlineDrawing extends Component {
   onunload(): void {
     this.disposed = true;
     this.stopPause();
+    // The band is taken away only once the drawing is saved: until then it shows no bar and takes no press.
+    this.bandEl.removeClass("is-active", "interactive-child", "ix-docked");
+    this.clearBarRoom();
     if (this.syncFrame) this.bandEl.win.cancelAnimationFrame(this.syncFrame);
     this.showImage();
     this.railEl.remove();
@@ -274,10 +293,14 @@ export class InlineDrawing extends Component {
     this.plugin.drawings.deactivateAll(this);
     this.active = true;
     this.tameCanvasFocus();
-    this.bandEl.addClass("is-active");
+    // In live preview Obsidian takes a click in an embed for a wish to edit the embed's line, unless the
+    // keyboard focus is inside the embed, and moves cursor and focus to that line, which ends the editing.
+    // Excalidraw's menus take the focus out of the embed, and a button that switches itself off drops it.
+    // `interactive-child` is Obsidian's own mark for a part of an embed whose clicks are its own.
+    this.bandEl.addClass("is-active", "interactive-child");
     this.showMode();
-    // The toolbars appear now, also under a pen that is already down: on the part of the band that is on screen.
-    this.pinToolbars();
+    // The toolbars appear now, also under a pen that is already down.
+    this.placeToolbars();
     // Writing starts with the pen, also in a drawing that goes into write mode before it was ever laid out.
     this.keepPen(this.api);
     // Excalidraw's own commands and hotkeys act on the active view, and its keys on the focused canvas.
@@ -293,7 +316,8 @@ export class InlineDrawing extends Component {
     this.active = false;
     this.stopPause();
     this.tameCanvasFocus();
-    this.bandEl.removeClass("is-active");
+    this.bandEl.removeClass("is-active", "interactive-child", "ix-docked");
+    this.clearBarRoom();
     this.showMode();
     // Leaving a text element commits it, as clicking the canvas would.
     const focused = this.bandEl.ownerDocument.activeElement;
@@ -364,9 +388,10 @@ export class InlineDrawing extends Component {
   private busy(): boolean {
     const doc = this.bandEl.ownerDocument;
     const focused = doc.activeElement;
+    const layers = [this.bandEl, ...Array.from(doc.querySelectorAll(EXCALIDRAW_POPUP_LAYER_SELECTOR))];
     return (
       !!doc.querySelector(OPEN_POPUP_SELECTOR) ||
-      !!this.bandEl.querySelector(OPEN_EXCALIDRAW_POPUP_SELECTOR) ||
+      layers.some((layer) => layer.querySelector(OPEN_EXCALIDRAW_POPUP_SELECTOR)) ||
       (!!focused && this.bandEl.contains(focused) && focused.matches("textarea, input, [contenteditable]"))
     );
   }
@@ -425,6 +450,9 @@ export class InlineDrawing extends Component {
     const session = this.addChild(new Component());
     this.session = session;
     session.register(api.onChange(() => this.requestSync()));
+    // A phone gets the layout of a tablet: Excalidraw's phone layout is built otherwise, and one layout has
+    // one bar. Asked of this view only; nothing of Excalidraw's settings changes.
+    api.setMobileModeAllowed?.(false);
     const resize = new win.ResizeObserver(() => this.requestSync());
     resize.observe(this.bandEl);
     session.register(() => resize.disconnect());
@@ -436,7 +464,8 @@ export class InlineDrawing extends Component {
     if (scroller) {
       const onScroll = () => {
         this.api?.refresh();
-        if (this.active) this.pinToolbars();
+        // A bar on the pane stays where it is; toolbars on the band follow the part of it that is on screen.
+        if (this.active && !this.dock) this.pinToolbars();
       };
       session.registerDomEvent(scroller, "scroll", onScroll, { passive: true });
     }
@@ -552,7 +581,7 @@ export class InlineDrawing extends Component {
       writing: this.active,
       toolbarPx: open && !previous ? this.toolbarHeight(rect) : 0,
     });
-    if (this.active) this.pinToolbars();
+    if (this.active) this.placeToolbars();
     this.page = layout.page;
     this.pageOpen = open;
     this.pageBandWidth = rect.width;
@@ -612,8 +641,12 @@ export class InlineDrawing extends Component {
     if (layout.capped) api.updateScene({ appState: { scrollConstraints: constraints } });
   }
 
-  /** Height of Excalidraw's top toolbar inside the band, in px; 0 when its layout has none at the top. */
+  /**
+   * Height of Excalidraw's top toolbar inside the band, in px; 0 when its layout has none at the top, or
+   * shows its toolbars in the bar.
+   */
   private toolbarHeight(band: DOMRect): number {
+    if (this.controlsBar()) return 0;
     this.pinToolbars();
     const pinned = Number.parseFloat(this.bandEl.style.getPropertyValue("--ix-inset-top")) || 0;
     let bottom = 0;
@@ -622,6 +655,74 @@ export class InlineDrawing extends Component {
       if (r.height) bottom = Math.max(bottom, r.bottom - band.top - pinned);
     }
     return bottom ? bottom + TOOLBAR_GAP_PX : 0;
+  }
+
+  /**
+   * Excalidraw's controls layer and the note's pane, where the controls go into the bar: in the mobile app,
+   * in Excalidraw's compact layout, in a note's own pane. Null elsewhere: on a computer Obsidian's status
+   * bar lies along the pane's lower edge, and in another kind of pane the bar would not be placed by it.
+   */
+  private controlsBar(): { bar: HTMLElement; pane: HTMLElement } | null {
+    if (!Platform.isMobile) return null;
+    const bar = this.bandEl.querySelector(COMPACT_TOOLBAR_SELECTOR)?.closest<HTMLElement>(CONTROLS_LAYER_SELECTOR);
+    const pane = bar && this.embedEl.closest<HTMLElement>(PANE_SELECTOR);
+    return bar && pane ? { bar, pane } : null;
+  }
+
+  /**
+   * Puts Excalidraw's toolbars where they do not hide what is written, while the drawing is edited. In the
+   * compact layout they leave the paper: the band is marked, styles.css lays the controls out as a bar along
+   * the bottom of the note's pane, and the pane's content ends above the bar, by the height written here.
+   * The bar is as high as it has been since editing started, at most: Excalidraw shows another palette
+   * for another tool, and the paper's lower edge does not move with it. It wraps, so a pane of another
+   * width measures it afresh. Where the pane reaches the screen's lower edge, the bar's buttons end above
+   * the screen's safe area. The pane and the bar are watched: a phone's navigation bar moves the pane's
+   * lower edge once editing has started, and a palette can add a row to the bar, neither with a sync.
+   * Any other layout keeps its toolbars on the band.
+   */
+  private placeToolbars(): void {
+    const docked = this.controlsBar();
+    this.bandEl.toggleClass("ix-docked", !!docked);
+    if (!docked) {
+      this.clearBarRoom();
+      this.pinToolbars();
+      return;
+    }
+    const { bar, pane } = docked;
+    let dock = this.dock;
+    if (dock?.bar !== bar || dock.pane !== pane) {
+      this.clearBarRoom();
+      const win = pane.win as GlobalWindow;
+      const watch = new win.ResizeObserver(() => this.active && this.placeToolbars());
+      dock = this.dock = { bar, pane, width: -1, safe: -1, height: 0, watch };
+      watch.observe(pane);
+      watch.observe(bar);
+    }
+    const width = Math.round(bar.getBoundingClientRect().width);
+    // Obsidian's name for the safe area: 0 on a desktop.
+    const inset = Number.parseFloat(pane.win.getComputedStyle(pane.doc.body).getPropertyValue("--safe-area-inset-bottom")) || 0;
+    const safe = Math.round(underScreenEdge(inset, pane.win.innerHeight - pane.getBoundingClientRect().bottom));
+    // The bar is never lower than the height written last (styles.css): what is measured only grows, until
+    // the bar is as wide as another pane or ends at another place on the screen.
+    if (dock.width !== width || dock.safe !== safe) {
+      dock.width = width;
+      dock.safe = safe;
+      dock.height = 0;
+      pane.setCssProps({ "--ix-bar-height": "", "--ix-bar-safe": `${safe}px` });
+    }
+    // Written only when it changes: this runs for every frame of a stroke, and the pane's styles hang on it.
+    const height = Math.ceil(bar.getBoundingClientRect().height);
+    if (height === dock.height) return;
+    dock.height = height;
+    pane.setCssProps({ "--ix-bar-height": `${height}px` });
+  }
+
+  /** The pane gets back the room it gave the bar. */
+  private clearBarRoom(): void {
+    if (!this.dock) return;
+    this.dock.watch.disconnect();
+    this.dock.pane.setCssProps({ "--ix-bar-height": "", "--ix-bar-safe": "" });
+    this.dock = null;
   }
 
   /**

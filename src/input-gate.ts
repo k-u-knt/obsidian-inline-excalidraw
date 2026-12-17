@@ -11,6 +11,8 @@
  *   pinches to zoom. Where Excalidraw does not pan with one finger, or the page has nothing more to show
  *   in the direction of the drag, the drag scrolls the note instead. Not during a stroke: the palm of the
  *   writing hand moves with the pen.
+ * - Excalidraw's toolbars take a pen and a mouse. A finger they take only while the pen is away: the palm
+ *   of the writing hand comes down beside the pen, and often on the toolbars.
  * - The wheel scrolls the note unless the page has more to show in that direction.
  * - Outside the drawing, only a mouse press ends editing: the hand that holds a pen rests on the note.
  *
@@ -83,6 +85,44 @@ export class PointersDown {
   holds(pointerId: number): boolean {
     return this.kinds.has(pointerId);
   }
+
+  /** True while a pointer of this kind is down. */
+  has(kind: string): boolean {
+    for (const k of this.kinds.values()) if (k === kind) return true;
+    return false;
+  }
+}
+
+/** How long after the pen was lifted a finger on Excalidraw's toolbars is still taken for the writing hand. */
+export const PEN_LIFT_GRACE_MS = 500;
+/**
+ * How long after a refused finger was lifted the mouse events and the click the browser makes of it may come,
+ * and how far from where it was lifted.
+ */
+const PALM_CLICK_MS = 400;
+const PALM_CLICK_PX = 24;
+
+/**
+ * True when a press on one of Excalidraw's toolbars is meant. A pen and a mouse always are. A finger is
+ * not while the pen is on the screen, nor just after it was lifted: the hand that writes rests there.
+ */
+export function controlTakes(press: { pointerType: string; penDown: boolean; sincePenMs: number }): boolean {
+  return press.pointerType !== "touch" || (!press.penDown && press.sincePenMs >= PEN_LIFT_GRACE_MS);
+}
+
+/**
+ * True for a mouse event the browser makes of a finger that a toolbar refused: soon after the finger was
+ * lifted, and where it was. A pen that taps a tool as the palm leaves is elsewhere, and is not held up.
+ */
+export function followsPalm(
+  event: { timeStamp: number; clientX: number; clientY: number },
+  lift: { at: number; x: number; y: number } | null,
+): boolean {
+  return (
+    !!lift &&
+    event.timeStamp - lift.at < PALM_CLICK_MS &&
+    Math.hypot(event.clientX - lift.x, event.clientY - lift.y) <= PALM_CLICK_PX
+  );
 }
 
 /** How far inside the paper's edge a pointer is held: a stroke never ends on the edge itself. */
@@ -149,6 +189,13 @@ export function installInputGate(band: HTMLElement, host: GateHost): () => void 
   const strokes = new PointersDown();
   /** The press that started editing still has its mouse events and its click to come: they are not Excalidraw's. */
   let wakingPress = false;
+  /** Fingers on Excalidraw's toolbars: those that may still turn out to be the writing hand, and those that are. */
+  const onControls = new Set<number>();
+  const palms = new Set<number>();
+  let penLiftedAt = -Infinity;
+  /** The refused finger that was lifted last: its lift is not Excalidraw's, nor what the browser makes of it. */
+  let palmLifted = -1;
+  let palmLift: { at: number; x: number; y: number } | null = null;
   let momentum = 0;
 
   /** The drawing surface, as opposed to Excalidraw's toolbars and text editor drawn over it. */
@@ -170,7 +217,23 @@ export function installInputGate(band: HTMLElement, host: GateHost): () => void 
     strokes.settle(e);
     if (!strokes.size) host.pressChanged(false);
     host.used(e.pointerType, true);
-    if (!onSurface(e)) return;
+    // A finger that lay on a toolbar when the pen came down is the hand that writes.
+    if (e.pointerType === "pen") {
+      for (const id of onControls) palms.add(id);
+      onControls.clear();
+    }
+    if (e.pointerId === palmLifted) palmLifted = -1;
+    if (!onSurface(e)) {
+      if (controlTakes({ pointerType: e.pointerType, penDown: held.has("pen"), sincePenMs: e.timeStamp - penLiftedAt })) {
+        // A press that is meant: what the browser makes of it is its own, also where a palm has just left.
+        palmLift = null;
+        if (e.pointerType === "touch") onControls.add(e.pointerId);
+      } else {
+        palms.add(e.pointerId);
+        block(e);
+      }
+      return;
+    }
     stopMomentum();
     const active = host.isActive();
     const draws = e.pointerType === "pen" && (active || host.starts("pen"));
@@ -253,6 +316,8 @@ export function installInputGate(band: HTMLElement, host: GateHost): () => void 
   const onPointerEnd = (e: PointerEvent) => {
     const active = host.isActive();
     if (!active) block(e);
+    // The window heard this lift first, in onRelease.
+    if (e.pointerId === palmLifted) block(e);
     if (e.pointerType === "touch") touches.release(e.pointerId);
     if (finger && e.pointerId === finger.pointerId) {
       const f = finger;
@@ -274,6 +339,11 @@ export function installInputGate(band: HTMLElement, host: GateHost): () => void 
   const onMouse = (e: MouseEvent) => {
     const idle = !host.isActive();
     if (idle || (wakingPress && onSurface(e))) block(e);
+    // What the browser makes of a finger that a toolbar refused: nothing presses the toolbar.
+    if (!idle && !onSurface(e) && followsPalm(e, palmLift)) {
+      block(e);
+      if (e.type === "click") e.preventDefault();
+    }
     // An idle drawing takes no focus, and a press on it selects nothing in the note.
     if (idle && e.type === "mousedown") e.preventDefault();
     // Its right-click opens this plugin's menu; while editing, the right-click is Excalidraw's.
@@ -304,7 +374,14 @@ export function installInputGate(band: HTMLElement, host: GateHost): () => void 
   // A stroke is over when its own pointer is lifted: the palm of the writing hand comes and goes during it.
   const onRelease = (e: PointerEvent) => {
     if (strokes.release(e.pointerId) && strokes.size === 0) host.pressChanged(false);
-    if (held.release(e.pointerId) && held.size === 0) host.used(e.pointerType, false);
+    const wasHeld = held.release(e.pointerId);
+    if (wasHeld && e.pointerType === "pen") penLiftedAt = e.timeStamp;
+    if (wasHeld && held.size === 0) host.used(e.pointerType, false);
+    onControls.delete(e.pointerId);
+    if (palms.delete(e.pointerId)) {
+      palmLifted = e.pointerId;
+      palmLift = { at: e.timeStamp, x: e.clientX, y: e.clientY };
+    }
   };
 
   // A pointer that draws stays on the paper. The browser's own event cannot be changed, so it is stopped,

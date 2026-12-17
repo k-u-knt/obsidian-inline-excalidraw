@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { PointersDown, clampToPaper, endsWriteMode, isHand, startsWriteMode } from "../src/input-gate";
+import {
+  PEN_LIFT_GRACE_MS,
+  PointersDown,
+  clampToPaper,
+  controlTakes,
+  endsWriteMode,
+  followsPalm,
+  isHand,
+  startsWriteMode,
+} from "../src/input-gate";
 
 describe("endsWriteMode", () => {
   it("ends on a mouse press in the workspace, as before", () => {
@@ -139,5 +148,58 @@ describe("clampToPaper", () => {
 
   it("holds nothing back at the end of the paper, which is where it grows", () => {
     expect(clampToPaper({ x: 450, y: 99999 }, paper)).toEqual({ x: 450, y: 99999 });
+  });
+});
+
+describe("controlTakes", () => {
+  it("takes a pen and a mouse always", () => {
+    expect(controlTakes({ pointerType: "pen", penDown: true, sincePenMs: 0 })).toBe(true);
+    expect(controlTakes({ pointerType: "mouse", penDown: true, sincePenMs: 0 })).toBe(true);
+  });
+
+  it("takes no finger while the pen is on the screen", () => {
+    expect(controlTakes({ pointerType: "touch", penDown: true, sincePenMs: 10_000 })).toBe(false);
+  });
+
+  it("takes no finger just after the pen was lifted", () => {
+    expect(controlTakes({ pointerType: "touch", penDown: false, sincePenMs: PEN_LIFT_GRACE_MS - 1 })).toBe(false);
+  });
+
+  it("takes a finger once the pen has been away", () => {
+    expect(controlTakes({ pointerType: "touch", penDown: false, sincePenMs: PEN_LIFT_GRACE_MS })).toBe(true);
+    expect(controlTakes({ pointerType: "touch", penDown: false, sincePenMs: Infinity })).toBe(true);
+  });
+});
+
+describe("PointersDown.has", () => {
+  it("tells whether a pointer of a kind is down", () => {
+    const down = new PointersDown();
+    down.press({ pointerId: 1, pointerType: "touch", isPrimary: true });
+    expect(down.has("pen")).toBe(false);
+    down.press({ pointerId: 2, pointerType: "pen", isPrimary: true });
+    expect(down.has("pen")).toBe(true);
+    down.release(2);
+    expect(down.has("pen")).toBe(false);
+  });
+});
+
+describe("followsPalm", () => {
+  const lift = { at: 1000, x: 200, y: 900 };
+
+  it("is true for the click the browser makes where a refused finger was lifted", () => {
+    expect(followsPalm({ timeStamp: 1010, clientX: 200, clientY: 900 }, lift)).toBe(true);
+    expect(followsPalm({ timeStamp: 1300, clientX: 205, clientY: 896 }, lift)).toBe(true);
+  });
+
+  it("is false for a press elsewhere on the toolbars, as a pen's on a tool right after the palm left", () => {
+    expect(followsPalm({ timeStamp: 1100, clientX: 420, clientY: 880 }, lift)).toBe(false);
+  });
+
+  it("is false once the browser's click can no longer come", () => {
+    expect(followsPalm({ timeStamp: 1400, clientX: 200, clientY: 900 }, lift)).toBe(false);
+  });
+
+  it("is false while no finger has been refused", () => {
+    expect(followsPalm({ timeStamp: 1010, clientX: 200, clientY: 900 }, null)).toBe(false);
   });
 });

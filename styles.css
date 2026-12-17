@@ -75,6 +75,10 @@
 .ix-band .view-content {
   height: 100%;
   padding: 0;
+  /* On mobile Obsidian fades the top and bottom of a view under its floating header and navigation. The band
+     has neither, and a mask would also cut off the bar, which is drawn outside the band. */
+  -webkit-mask: none !important;
+  mask: none !important;
 }
 
 /* Not being edited: only the drawing shows, without Excalidraw's toolbars and menus. */
@@ -134,6 +138,133 @@
 .ix-band:is(.is-active, .ix-open) .layer-ui__wrapper__footer {
   /* Not `transform`: Excalidraw centres its phone toolbar with one. */
   translate: 0 calc(-1 * var(--ix-inset-bottom, 0px));
+}
+
+/* ── The bar ──
+   In Excalidraw's compact layout (tablets, and phones, which are asked for it) the controls leave the paper
+   while the drawing is edited: the layer that holds them becomes one bar along the bottom of the note's
+   pane. inline-drawing.ts marks the band (ix-docked) and writes the bar's height to the pane, whose content
+   ends above the bar, so the bar covers neither the paper nor the note. Menus and pickers still open over
+   the paper, for as long as they are open. */
+
+/* A fixed element is placed, and clipped, by the nearest ancestor that contains it. In live preview Obsidian
+   contains the paint of every block that is not text (an embed, and a callout or an embedded note with a
+   drawing inside), and everywhere the layout of every leaf, the one in the band included. With both lifted
+   while the bar is shown, the bar is placed by the note's own leaf. */
+.markdown-source-view.mod-cm6 .cm-content > :has(.ix-band.ix-docked),
+.ix-band.ix-docked .workspace-leaf {
+  contain: none !important;
+}
+
+.workspace-leaf-content:has(.ix-band.ix-docked) > .view-content {
+  padding-bottom: var(--ix-bar-height, 0px);
+}
+
+.ix-band.ix-docked .layer-ui__wrapper {
+  position: fixed !important;
+  inset: auto 0 0 0 !important;
+  z-index: 10;
+  display: flex !important;
+  flex-flow: row wrap;
+  align-items: center;
+  /* From the top left, and never lower than it has been while this drawing is edited: the palette and the
+     pen-mode switch come and go with the tool, and neither the tools nor the paper's lower edge move when
+     they do. */
+  align-content: flex-start;
+  justify-content: flex-start;
+  gap: 6px 10px;
+  width: auto !important;
+  height: auto !important;
+  min-height: var(--ix-bar-height, 0px);
+  /* The buttons end above the screen's safe area, where the pane reaches it (the home indicator of an iPad). */
+  padding: 6px 8px calc(6px + var(--ix-bar-safe, 0px));
+  border-top: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  /* The bar itself takes a press, so that one between two buttons reaches neither the note nor the paper. */
+  pointer-events: auto !important;
+}
+
+/* Excalidraw's boxes around its controls lay them out around a canvas. In the bar they have no box, and
+   the controls themselves are the bar's row: tools, undo and redo, menu, side tools, and last what comes
+   and goes with the tool in use, the pen-mode switch and the palette, so that nothing else moves with them.
+   The tools come first: they are as wide as a phone, and anything before them would have a row to itself
+   there. */
+.ix-band.ix-docked .layer-ui__wrapper :is(
+  .FixedSideContainer,
+  .App-menu_top,
+  .App-menu_top__left,
+  .selected-shape-actions-container,
+  .selected-shape-actions,
+  .shapes-section,
+  .shapes-section > div,
+  .shapes-section .Stack,
+  .layer-ui__wrapper__footer,
+  .layer-ui__wrapper__footer-left,
+  .layer-ui__wrapper__footer-left .Stack,
+  .layer-ui__wrapper__footer-left section
+) {
+  display: contents !important;
+}
+
+/* Not in the bar: the hint, which lay over the first line; the zoom, which is locked to the page; help. */
+.ix-band.ix-docked .layer-ui__wrapper :is(.HintViewer, .zoom-actions, .layer-ui__wrapper__footer-right, .visually-hidden) {
+  display: none !important;
+}
+
+.ix-band.ix-docked .layer-ui__wrapper :is(.App-toolbar, .ToolIcon__penMode, .undo-redo-buttons, .excalidraw-ui-top-left) {
+  margin: 0 !important;
+}
+
+/* The palette and the side tools are columns beside a canvas, and rows in the bar. */
+.ix-band.ix-docked .layer-ui__wrapper .compact-shape-actions-island,
+.ix-band.ix-docked .layer-ui__wrapper .compact-shape-actions-island > * {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+}
+
+.ix-band.ix-docked .layer-ui__wrapper .undo-redo-buttons {
+  display: flex !important;
+  order: 1;
+}
+
+/* The menu button lies in a box of its own. */
+.ix-band.ix-docked .layer-ui__wrapper .App-menu_top__left > :has(> .excalidraw-ui-top-left) {
+  order: 2;
+}
+
+.ix-band.ix-docked .layer-ui__wrapper .mobile-misc-tools-container {
+  position: static !important;
+  flex-direction: row !important;
+  order: 3;
+}
+
+.ix-band.ix-docked .layer-ui__wrapper .ToolIcon__penMode {
+  order: 4;
+}
+
+/* A palette wider than the pane scrolls sideways, as the tools do. */
+.ix-band.ix-docked .layer-ui__wrapper .compact-shape-actions-island {
+  order: 5;
+  max-width: 100%;
+  overflow-x: auto;
+  touch-action: pan-x;
+}
+
+/* As a column the palette is padded all round; as a row it is as low as the tools. */
+.ix-band.ix-docked .layer-ui__wrapper .compact-shape-actions-island > * {
+  padding: 2px 4px !important;
+}
+
+.ix-band.ix-docked .layer-ui__wrapper .compact-shape-actions-island .compact-action-item {
+  min-height: 32px !important;
+}
+
+/* A pane narrower than the tools, as on a phone: their row scrolls sideways. */
+.ix-band.ix-docked .layer-ui__wrapper .App-toolbar {
+  max-width: 100%;
+  overflow-x: auto;
+  touch-action: pan-x;
 }
 
 /* The button that starts and finishes editing, over the band's left edge. Its rail takes no room in the

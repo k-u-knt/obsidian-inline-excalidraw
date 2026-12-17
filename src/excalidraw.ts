@@ -63,6 +63,8 @@ export interface ExcalidrawApi {
   refresh(): void;
   setViewport(request: ViewportRequest | null): void;
   setActiveTool?(tool: { type: string }): void;
+  /** Whether this editor may use Excalidraw's phone layout when it is as narrow as a phone. */
+  setMobileModeAllowed?(allowed: boolean): void;
   onChange(callback: () => void): () => void;
 }
 

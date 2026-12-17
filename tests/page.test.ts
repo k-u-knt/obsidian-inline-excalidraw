@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageScrolls, layoutPage, pageFrame, samePage, sameSides, sameZoom, scrollRoom, visibleSlice, zoomedIn, type PageOptions } from "../src/page";
+import { pageScrolls, layoutPage, pageFrame, samePage, sameSides, sameZoom, scrollRoom, underScreenEdge, visibleSlice, zoomedIn, type PageOptions } from "../src/page";
 
 const options: PageOptions = {
   pageWidth: 720,
@@ -244,5 +244,27 @@ describe("sameZoom", () => {
 
   it("is false for the zoom of a band of another width", () => {
     expect(sameZoom(0.9722, 0.6944)).toBe(false);
+  });
+});
+
+describe("underScreenEdge", () => {
+  it("is the whole safe area for a pane that reaches the screen's lower edge", () => {
+    expect(underScreenEdge(34, 0)).toBe(34);
+  });
+
+  it("is nothing for a pane that ends above the safe area, as above a phone's navigation bar", () => {
+    expect(underScreenEdge(34, 75)).toBe(0);
+  });
+
+  it("is what is left of the safe area for a pane that ends inside it", () => {
+    expect(underScreenEdge(34, 20)).toBe(14);
+  });
+
+  it("is nothing on a screen without a safe area", () => {
+    expect(underScreenEdge(0, 0)).toBe(0);
+  });
+
+  it("is never more than the safe area, for a pane measured past the screen's edge", () => {
+    expect(underScreenEdge(34, -3)).toBe(34);
   });
 });

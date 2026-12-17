@@ -14,8 +14,9 @@ been verified on a real iPad or iPhone yet (see [Limits](#limits)).
 - **Fills the note.** The drawing is always as wide as the note. A drawing wider than the paper is fitted to
   the note; a small one keeps its natural size.
 - **Draw in place.** The button at the top left of the drawing starts and finishes drawing; a click, a tap
-  or a pen stroke on the drawing starts it too. Excalidraw's own toolbar appears on the drawing while you
-  draw. When you finish, the drawing is saved and the toolbar goes away. (The always-on mode has no button.)
+  or a pen stroke on the drawing starts it too. Excalidraw's own tools appear while you draw: on iPad and
+  iPhone in a bar along the bottom of the note, off the paper; on a computer on the drawing. When you
+  finish, the drawing is saved and the tools go away. (The always-on mode has no button.)
 - **The writing hand may rest.** While you draw, a finger, a palm or a pen on the note around the drawing
   does nothing: it places no cursor, opens no menu and does not end the drawing. A finger dragged over the
   note still scrolls it.
@@ -69,7 +70,7 @@ The setting **Writing mode** chooses how drawing starts and finishes.
 
 | | Button (default) | Always on |
 |---|---|---|
-| Paper in the editing view | Open only while you draw | Always open: blank paper below, room for the toolbar on top |
+| Paper in the editing view | Open only while you draw | Always open: blank paper below, and on a computer room for the toolbar on top |
 | Button at the top left | Yes | No |
 | Start | Button, tap or click, pen stroke | Pen stroke, tap or click |
 | Finish | Button, **Finish drawing**, mouse click in the note | By itself after the pause, **Finish drawing**, mouse click in the note |
@@ -77,7 +78,7 @@ The setting **Writing mode** chooses how drawing starts and finishes.
 | Reading view | Works as in the editing view | Display only |
 
 - **Button.** Drawing lasts until you finish it. A tap or a palm on the note never ends it.
-- **Always on.** Starting and finishing only show and hide Excalidraw's toolbar, so nothing in the note
+- **Always on.** Starting and finishing only show and hide Excalidraw's tools, so nothing in the note
   moves. The pause (5 seconds, adjustable) is counted from the moment the last finger or pen leaves the
   drawing. It does not end while a hand is on the screen, a menu or dialog of the drawing is open, or a text
   is being typed. With a mouse there is no pause: a click in the note finishes. Drawing that was started
@@ -110,6 +111,24 @@ Excalidraw turns pen mode on by itself at the first pen stroke, and its setting 
 for every drawing on mobile. On a phone without a pen, switch pen mode off in the toolbar to draw with a
 finger. A drawing that is not being edited never takes a finger: dragging over it scrolls the note and a
 tap starts editing.
+
+### The tools are in a bar below the paper
+
+While you draw, Excalidraw's tools are not on the paper. They are one bar along the bottom of the note's
+pane: the tools, undo and redo, the menu, Excalidraw's side tools, the pen-mode switch, and the palette of
+the tool in use. The note ends above the bar, so the bar covers neither the paper nor the text,
+and it goes away when you finish. A menu or a colour picker opened from the bar lies over the paper for as
+long as it is open.
+
+- The bar is where the writing hand rests, so it takes a pen always, and a finger only while the pen is
+  off the screen and was not lifted in the last half second. A finger that lay on the bar while the pen
+  wrote does nothing when it is lifted.
+- The bar keeps its height while you draw. The palette and the pen-mode switch come and go with the tool,
+  so they are last, and nothing else moves when they do.
+- On a phone the bar has three rows, and the row of tools scrolls sideways. Inside a note a phone gets
+  Excalidraw's tablet layout, not its phone layout; a drawing opened in its own tab is not changed.
+- The bar is made of Excalidraw's compact layout, the one it uses on tablets. On a computer the toolbars
+  stay on the drawing, whichever layout Excalidraw uses there.
 
 The hand that holds the pen rests on the screen, often on the note outside the drawing and often before the
 pen touches down. While a drawing is being edited, the note around it therefore takes no tap and no long
@@ -200,9 +219,15 @@ Three places reach beyond Obsidian's public API, all deliberately small:
 - A drawing that was not made on the page (one from elsewhere, or one with content beside the 720 px
   paper) gets a page around its content with a small margin. Drawing into that margin makes the page that
   much wider the next time the note is opened.
-- Excalidraw's toolbars are laid over the drawing. A page that is open for drawing gets a strip of blank
-  paper under the top toolbar so nothing is hidden by it. Excalidraw's own menu button is moved aside for
-  this plugin's button by its class name; a later Excalidraw that renames it may show the two overlapping.
+- On a computer Excalidraw's toolbars are laid over the drawing. A page that is open for drawing gets a
+  strip of blank paper under the top toolbar so nothing is hidden by it. Excalidraw's own menu button is
+  moved aside for this plugin's button by its class name; a later Excalidraw that renames it may show the
+  two overlapping.
+- The bar on iPad and iPhone is Excalidraw's own controls, found by their class names and laid out by this
+  plugin's styles. A later Excalidraw that renames them or builds its compact layout differently may show
+  the tools on the drawing again, or the bar in another order.
+- While you draw on iPad or iPhone, the bar stays at the bottom of the note also when the drawing is
+  scrolled out of sight.
 
 ## Development
 
