@@ -61,12 +61,25 @@ describe("layoutPage", () => {
     expect(layout.page.height).toBe(720); // content bottom 500 + 220 of blank paper
   });
 
-  it("only grows while editing: the page never moves or shrinks under the pen", () => {
+  it("only grows while it is written on: the page never moves or shrinks under the pen", () => {
     const previous = { x: 0, y: -60, width: 720, height: 1000 };
-    const erased = layoutPage({ content: [10, 10, 200, 100], bandWidth: 720, options, active: true, previous });
+    const written = { bandWidth: 720, options, active: true, previous, writing: true } as const;
+    const erased = layoutPage({ ...written, content: [10, 10, 200, 100] });
     expect(erased.page).toEqual(previous);
-    const grown = layoutPage({ content: [10, 10, 200, 900], bandWidth: 720, options, active: true, previous });
+    const grown = layoutPage({ ...written, content: [10, 10, 200, 900] });
     expect(grown.page).toEqual({ x: 0, y: -60, width: 720, height: 1180 });
+  });
+
+  it("ends open paper that nobody writes on where its content ends, and keeps its top and sides", () => {
+    const previous = { x: -20, y: -60, width: 760, height: 1000 };
+    const erased = layoutPage({ content: [10, 10, 200, 300], bandWidth: 760, options, active: true, previous });
+    expect(erased.page).toEqual({ x: -20, y: -60, width: 760, height: 580 }); // content end 300 + 220 of blank paper
+  });
+
+  it("returns open paper to its smallest writing height once everything on it is erased", () => {
+    const previous = { x: 0, y: -60, width: 720, height: 1000 };
+    const layout = layoutPage({ content: null, bandWidth: 720, options, active: true, previous });
+    expect(layout.page).toEqual({ x: 0, y: -60, width: 720, height: 380 });
   });
 
   it("widens the page for content that left it while editing", () => {

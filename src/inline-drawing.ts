@@ -509,9 +509,9 @@ export class InlineDrawing extends Component {
     const open = this.paperOpen;
     // Open paper shows Excalidraw's toolbars, or keeps their room: they are laid out, and can be measured.
     this.bandEl.toggleClass("ix-open", open);
-    // Paper that only lies open is laid out afresh when the note changes width: what is measured in px (the
-    // toolbar, the blank paper below) is another length on the canvas then, and a page that only grows
-    // would keep the longest of them. Under the pen the page is never laid out afresh.
+    // Paper that only lies open is laid out afresh when the note changes width: the room for the toolbar is
+    // measured in px, which is another length on the canvas then, and a page that keeps its top would keep
+    // the largest of them. Under the pen the page is never laid out afresh.
     const sameWidth = Math.abs(rect.width - this.pageBandWidth) <= 0.5;
     const previous = open && this.pageOpen && !this.resetView && (this.active || sameWidth) ? this.page : null;
     const layout = layoutPage({
@@ -520,6 +520,7 @@ export class InlineDrawing extends Component {
       options: pageOptions(this.plugin.settings),
       active: open,
       previous,
+      writing: this.active,
       toolbarPx: open && !previous ? this.toolbarHeight(rect) : 0,
     });
     if (this.active) this.pinToolbars();

@@ -41,10 +41,19 @@ export interface LayoutInput {
   /** Width the note gives the band, in px. */
   bandWidth: number;
   options: PageOptions;
-  /** Open for editing: the page only grows, and keeps blank paper below the content. */
+  /** Open for editing: the page keeps blank paper below the content. */
   active: boolean;
-  /** The page shown until now, while editing; null to compute the page from the content alone. */
+  /**
+   * The page shown until now, while it is open: its top and sides stay where they are, and only move out
+   * for content that left them. Null to compute the page from the content alone.
+   */
   previous: Page | null;
+  /**
+   * Being written on: the page keeps its end too, so that nothing below it moves under the pen. Open paper
+   * that nobody writes on ends where its content does, blank paper included: it shortens when the lower
+   * part of the drawing is erased.
+   */
+  writing?: boolean;
   /**
    * Height of Excalidraw's toolbar over the top of the band, in px. The toolbar cannot be moved from over
    * the page, so a page that is opened for editing starts that much higher, on blank paper. A page that is
@@ -92,7 +101,7 @@ export function layoutPage(input: LayoutInput): Layout {
   let y: number;
   let right: number;
   if (active && previous) {
-    // While editing the page never moves under the pen: it only grows to hold content that left it.
+    // Open paper does not move in the note: its top and sides only move out to hold content that left them.
     x = empty ? previous.x : Math.min(previous.x, content[0]);
     y = empty ? previous.y : Math.min(previous.y, content[1]);
     right = empty ? previous.x + previous.width : Math.max(previous.x + previous.width, content[2]);
@@ -112,7 +121,8 @@ export function layoutPage(input: LayoutInput): Layout {
     bottom = y + toScene(o.activeMinHeightPx);
     // Never less than the margin of a page that is not being edited: opening a page does not shorten it.
     if (!empty) bottom = Math.max(bottom, content[3] + Math.max(toScene(o.extraBelowPx), o.padding));
-    if (previous) bottom = Math.max(bottom, previous.y + previous.height);
+    // Under the pen the page does not shorten either.
+    if (previous && input.writing) bottom = Math.max(bottom, previous.y + previous.height);
   } else if (empty) {
     bottom = y + toScene(o.emptyHeightPx);
   } else {

@@ -25,8 +25,9 @@ been verified on a real iPad or iPhone yet (see [Limits](#limits)).
 - **A page, not an infinite canvas.** The left, right and top edges are fixed. You cannot scroll or zoom the
   drawing out of its page, so the wheel and a finger keep scrolling the note.
 - **Grows downward.** While you draw, blank paper stays below your last stroke and the page lengthens as you
-  reach its end. When you finish, the page is trimmed back to what you drew (in the always-on mode the
-  paper stays open instead, so the note does not move).
+  reach its end. It never shortens under the pen. When you finish, the page is trimmed back to what you
+  drew. In the always-on mode the paper stays open instead, so the note does not move, and its end follows
+  the drawing: erase the lower part and, once drawing has finished, the paper shortens to what is left.
 - **Magnify when needed.** Pinch on a trackpad, or hold Ctrl/Cmd and turn the wheel, to zoom into the page
   with Excalidraw's own zoom. Zooming out stops at the full page.
 - **Pen first.** A pen stroke on a drawing that is not being edited is drawn straight away.
