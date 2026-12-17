@@ -84,9 +84,11 @@
 }
 
 /* Paper that stays open while the drawing is not being edited (the always-on mode): the toolbars keep their
-   place, unseen, so that showing them moves nothing and the room they need can be measured. */
-.ix-band.ix-open:not(.is-active) .excalidraw-container > :not(.excalidraw__canvas-wrapper, canvas, .SVGLayer, .excalidraw-textEditorContainer),
-.ix-band.ix-open:not(.is-active) .excalidraw-toolsPanel-wrapper {
+   place, unseen, so that showing them moves nothing and the room they need can be measured. Everything
+   inside them is hidden by name too: Excalidraw makes some of its buttons (undo, redo) visible itself, and
+   a visible child of a hidden parent is drawn and can be pressed. */
+.ix-band.ix-open:not(.is-active) :is(.excalidraw-container > :not(.excalidraw__canvas-wrapper, canvas, .SVGLayer, .excalidraw-textEditorContainer), .excalidraw-toolsPanel-wrapper),
+.ix-band.ix-open:not(.is-active) :is(.excalidraw-container > :not(.excalidraw__canvas-wrapper, canvas, .SVGLayer, .excalidraw-textEditorContainer), .excalidraw-toolsPanel-wrapper) * {
   visibility: hidden !important;
   pointer-events: none !important;
 }
